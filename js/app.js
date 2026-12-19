@@ -719,7 +719,7 @@
     if (dlg.open) dlg.close();
     form.innerHTML = `
       <header class="modal-head"><h2 id="modalTitle">${title}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></header>
-      <div class="modal-body">${body}</div>
+      <div class="modal-body" tabindex="-1" autofocus>${body}</div>
       <footer class="modal-actions">${actions
         .map((a) =>
           a.value === 'cancel'
