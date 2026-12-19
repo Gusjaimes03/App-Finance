@@ -130,6 +130,27 @@
 
   const CAR_SVG = `<svg class="car-icon" viewBox="0 0 64 40" aria-hidden="true"><path d="M6 27 10 17q2-6 9-6h20q6 0 10 5l5 6 4 1q3 1 3 5v3H3v-3q0-1 3-1Z" fill="currentColor"/><path d="M18 15h10v7H14Zm14 0h7q3 0 6 7H32Z" fill="#fff" opacity=".85"/><circle cx="16" cy="32" r="6" fill="#26303b"/><circle cx="48" cy="32" r="6" fill="#26303b"/><circle cx="16" cy="32" r="2.4" fill="#cfd6de"/><circle cx="48" cy="32" r="2.4" fill="#cfd6de"/></svg>`;
 
+  const ICONS = {
+    kid1: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4" fill="currentColor"/><path d="M4 21a8 8 0 0 1 16 0Z" fill="currentColor"/></svg>',
+    kid2: '<svg class="ico ico-wide" viewBox="0 0 34 24" aria-hidden="true"><circle cx="11" cy="7" r="3.8" fill="currentColor"/><path d="M3 21a8 8 0 0 1 16 0Z" fill="currentColor"/><circle cx="24" cy="8.5" r="3.3" fill="currentColor" opacity=".75"/><path d="M17.6 21a6.9 6.9 0 0 1 13.4 0Z" fill="currentColor" opacity=".75"/></svg>',
+    edit: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    close: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    plus: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    check: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
+    mute: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>',
+    user: '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  };
+
+  function carColorOf(r) {
+    const car = state.cars.find((c) => c.id === r.carId);
+    return car ? car.color : '#94a3b8';
+  }
+
+  /** Círculo con el carro en su color. */
+  function carAvatar(color) {
+    return `<span class="car-avatar" style="--car:${esc(color)}">${CAR_SVG}</span>`;
+  }
+
   // ---------------------------------------------------------------- sonido y avisos
   let audioCtx = null;
   function unlockAudio() {
@@ -352,9 +373,9 @@
         ? `<section class="notice help">
           <h2>Cómo se usa</h2>
           <ol>
-            <li>En un carro libre toque <b>1 NIÑO</b> o <b>2 NIÑOS</b>.</li>
-            <li>Elija el tiempo y cómo pagó. Toque <b>EMPEZAR</b>.</li>
-            <li>Cuando suene la alarma, toque <b>TERMINAR</b>.</li>
+            <li>En un carro libre toque <b>1 niño</b> o <b>2 niños</b>.</li>
+            <li>Elija el tiempo y cómo pagó. Toque <b>Empezar</b>.</li>
+            <li>Cuando suene la alarma, toque <b>Terminar</b>.</li>
           </ol>
           <p class="sub">El carro al que le queda menos tiempo siempre aparece de primero.</p>
         </section>`
@@ -365,7 +386,7 @@
       : '';
     const freeHtml = `<h2 class="section-title">Libres <span class="count">${free.length}</span><small>Precio por cada ${s.blockMinutes} minutos</small></h2>
       <section class="car-grid">${free.map(freeCard).join('')}
-        <button class="car-card add-tile" data-action="car-new"><span aria-hidden="true">+</span>Agregar carro</button>
+        <button class="car-card add-tile" data-action="car-new">${ICONS.plus}Agregar carro</button>
       </section>`;
     return `${backupNote}${strip}${help}${busyHtml}${freeHtml}`;
   }
@@ -373,11 +394,18 @@
   function freeCard(car) {
     const s = state.settings;
     return `<article class="car-card free" style="--car:${esc(car.color)}">
-      <header>${CAR_SVG}<h3>${esc(car.name)}</h3><button class="icon-btn edit" data-action="car-edit" data-id="${car.id}" aria-label="Editar ${esc(car.name)}" title="Cambiar nombre o color">✎</button></header>
-      <p class="free-label">Libre</p>
+      <header class="card-head">
+        ${carAvatar(car.color)}
+        <div class="card-title"><h3>${esc(car.name)}</h3><span class="card-sub status-free">Libre</span></div>
+        <button class="icon-btn edit" data-action="car-edit" data-id="${car.id}" aria-label="Editar ${esc(car.name)}" title="Cambiar nombre o color">${ICONS.edit}</button>
+      </header>
       <div class="quick-rent">
-        <button class="btn primary huge" data-action="rent" data-car="${car.id}" data-kids="1"><span>1 NIÑO</span><b>${money(s.prices[1])}</b></button>
-        <button class="btn primary huge alt" data-action="rent" data-car="${car.id}" data-kids="2"><span>2 NIÑOS</span><b>${money(s.prices[2])}</b></button>
+        <button class="rent-btn" data-action="rent" data-car="${car.id}" data-kids="1">
+          ${ICONS.kid1}<span class="rent-kids">1 niño</span><span class="rent-price">${money(s.prices[1])}</span>
+        </button>
+        <button class="rent-btn" data-action="rent" data-car="${car.id}" data-kids="2">
+          ${ICONS.kid2}<span class="rent-kids">2 niños</span><span class="rent-price">${money(s.prices[2])}</span>
+        </button>
       </div>
     </article>`;
   }
@@ -387,23 +415,26 @@
     const t = C.rentalTotals(r);
     const pay =
       t.balance > 0
-        ? `<p class="pay-line owes">DEBE ${money(t.balance)}</p>`
-        : `<p class="pay-line paid">✓ PAGÓ ${money(t.paid)}</p>`;
+        ? `<span class="pay-pill owes">Debe ${money(t.balance)}</span>`
+        : `<span class="pay-pill paid">${ICONS.check}Pagó</span>`;
     return `<article class="car-card busy" data-rental="${r.id}" style="--car:${esc(car.color)}">
-      <header>${CAR_SVG}<h3>${esc(car.name)}</h3><span class="kids-pill">${C.kidsLabel(r.kids)}</span></header>
+      <header class="card-head">
+        ${carAvatar(car.color)}
+        <div class="card-title"><h3>${esc(car.name)}</h3><span class="card-sub">${C.kidsLabel(r.kids)} · ${r.minutes} min</span></div>
+        ${pay}
+      </header>
       <div class="timer">
-        <small data-role="label">Le quedan</small>
+        <span class="timer-label" data-role="label">Le quedan</span>
         <span data-role="time" class="time">--:--</span>
-        <small class="ends">Termina a las <b>${C.formatTime(C.endAt(r))}</b> · ${r.minutes} min</small>
+        <span class="ends">Termina a las <b>${C.formatTime(C.endAt(r))}</b></span>
       </div>
       <div class="bar" aria-hidden="true"><span data-role="bar"></span></div>
-      ${pay}
-      ${r.customer ? `<p class="customer">${esc(r.customer)}</p>` : ''}
+      ${r.customer ? `<p class="customer">${ICONS.user}${esc(r.customer)}</p>` : ''}
       <div class="card-actions">
-        <button class="btn danger big btn-silence" data-action="silence" data-id="${r.id}">🔕 Callar alarma</button>
-        ${t.balance > 0 ? `<button class="btn warn big span-2" data-action="charge" data-id="${r.id}">COBRAR ${money(t.balance)}</button>` : ''}
-        <button class="btn big" data-action="extend" data-id="${r.id}">+ ${s.blockMinutes} MIN</button>
-        <button class="btn primary big" data-action="finish" data-id="${r.id}">TERMINAR</button>
+        <button class="btn danger big btn-silence" data-action="silence" data-id="${r.id}">${ICONS.mute}Callar alarma</button>
+        ${t.balance > 0 ? `<button class="btn warn big span-2" data-action="charge" data-id="${r.id}">Cobrar ${money(t.balance)}</button>` : ''}
+        <button class="btn soft big" data-action="extend" data-id="${r.id}">+ ${s.blockMinutes} min</button>
+        <button class="btn primary big" data-action="finish" data-id="${r.id}">Terminar</button>
       </div>
     </article>`;
   }
@@ -713,12 +744,16 @@
   }
 
   // ---------------------------------------------------------------- modal
-  function openModal({ title, body, actions, onAction, onInput, onClose }) {
+  function openModal({ title, subtitle, avatar, body, actions, onAction, onInput, onClose }) {
     const dlg = $('#modal');
     const form = $('#modalForm');
     if (dlg.open) dlg.close();
     form.innerHTML = `
-      <header class="modal-head"><h2 id="modalTitle">${title}</h2><button type="button" class="icon-btn" data-close aria-label="Cerrar">×</button></header>
+      <header class="modal-head">
+        ${avatar ? carAvatar(avatar) : ''}
+        <div class="modal-title"><h2 id="modalTitle">${title}</h2>${subtitle ? `<span>${subtitle}</span>` : ''}</div>
+        <button type="button" class="icon-btn close-btn" data-close aria-label="Cerrar">${ICONS.close}</button>
+      </header>
       <div class="modal-body" tabindex="-1" autofocus>${body}</div>
       <footer class="modal-actions">${actions
         .map((a) =>
@@ -756,10 +791,10 @@
     const s = state.settings;
     const opts = s.durationOptions.filter((m) => m >= s.minMinutes && m % s.blockMinutes === 0);
     const body = `
-      <fieldset class="seg">
+      <fieldset class="seg kids">
         <legend>¿Cuántos niños se montan?</legend>
-        <label><input type="radio" name="kids" value="1" ${kidsPreset === 1 ? 'checked' : ''}><span>1 niño<b>${money(s.prices[1])}</b><small>cada ${s.blockMinutes} min</small></span></label>
-        <label><input type="radio" name="kids" value="2" ${kidsPreset === 2 ? 'checked' : ''}><span>2 niños<b>${money(s.prices[2])}</b><small>cada ${s.blockMinutes} min</small></span></label>
+        <label><input type="radio" name="kids" value="1" ${kidsPreset === 1 ? 'checked' : ''}><span>${ICONS.kid1}1 niño<b>${money(s.prices[1])}</b><small>cada ${s.blockMinutes} min</small></span></label>
+        <label><input type="radio" name="kids" value="2" ${kidsPreset === 2 ? 'checked' : ''}><span>${ICONS.kid2}2 niños<b>${money(s.prices[2])}</b><small>cada ${s.blockMinutes} min</small></span></label>
       </fieldset>
       <fieldset class="seg chips">
         <legend>¿Cuánto tiempo?</legend>
@@ -771,10 +806,10 @@
       </label>
       ${payChips()}
       <details class="optional">
-        <summary>Anotar nombre del niño (opcional)</summary>
+        <summary>${ICONS.plus}Anotar nombre del niño <small>(opcional)</small></summary>
         <label class="field">Nombre del niño o acudiente<input name="customer" maxlength="60" autocomplete="off"></label>
       </details>
-      <div class="total-box"><span>Total a cobrar</span><strong data-role="total">—</strong><small data-role="detail"></small></div>`;
+      <div class="total-row"><div><span>Total a cobrar</span><small data-role="detail"></small></div><strong data-role="total">—</strong></div>`;
 
     const read = (form) => {
       const f = form.elements;
@@ -790,11 +825,13 @@
     };
 
     openModal({
-      title: `Alquilar ${esc(car.name)}`,
+      title: esc(car.name),
+      subtitle: 'Nuevo alquiler',
+      avatar: car.color,
       body,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
-        { value: 'start', label: '▶ EMPEZAR', kind: 'primary' },
+        { value: 'start', label: 'Empezar', kind: 'primary' },
       ],
       onInput(form) {
         const v = read(form);
@@ -810,7 +847,7 @@
         }
         form.querySelector('[data-role=total]').textContent = text;
         form.querySelector('[data-role=detail]').textContent = detail;
-        form.querySelector('button[value=start]').textContent = text === '—' ? '▶ EMPEZAR' : `▶ EMPEZAR · ${text}`;
+        form.querySelector('button[value=start]').textContent = text === '—' ? 'Empezar' : `Empezar · ${text}`;
       },
       onAction(value, form) {
         const v = read(form);
@@ -902,7 +939,6 @@
   function openExtendModal(r) {
     const s = state.settings;
     const body = `
-      <p>${esc(r.carName)} · ${C.kidsLabel(r.kids)}${r.customer ? ' · ' + esc(r.customer) : ''}</p>
       <fieldset class="seg chips">
         <legend>Tiempo adicional</legend>
         ${[1, 2, 3]
@@ -916,11 +952,13 @@
       ...readPay(form),
     });
     openModal({
-      title: `Más tiempo para ${esc(r.carName)}`,
+      title: esc(r.carName),
+      subtitle: 'Agregar más tiempo',
+      avatar: carColorOf(r),
       body,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
-        { value: 'ok', label: 'AGREGAR TIEMPO', kind: 'primary' },
+        { value: 'ok', label: 'Agregar tiempo', kind: 'primary' },
       ],
       onInput(form) {
         const v = read(form);
@@ -943,7 +981,6 @@
     const t = C.rentalTotals(r);
     if (t.balance <= 0) return;
     const body = `
-      <p>${esc(r.carName)} · ${C.kidsLabel(r.kids)} · ${r.minutes} min${r.customer ? ' · ' + esc(r.customer) : ''}</p>
       <div class="total-box"><span>Debe</span><strong>${money(t.balance)}</strong>${t.paid ? `<small>Ya pagó ${money(t.paid)} de ${money(t.charged)}</small>` : ''}</div>
       ${payChips({ allowLater: false, legend: '¿Con qué pagó?' })}
       <details class="optional">
@@ -951,11 +988,13 @@
         <label class="field">Valor recibido<input name="amount" inputmode="numeric" value="${t.balance}"></label>
       </details>`;
     openModal({
-      title: afterFinish ? `Falta cobrar: ${esc(r.carName)}` : `Cobrar: ${esc(r.carName)}`,
+      title: esc(r.carName),
+      subtitle: afterFinish ? 'Falta cobrar este alquiler' : 'Cobrar',
+      avatar: carColorOf(r),
       body,
       actions: [
         { value: 'cancel', label: afterFinish ? 'Queda debiendo' : 'Cancelar' },
-        { value: 'pay', label: `✓ YA PAGÓ ${money(t.balance)}`, kind: 'primary' },
+        { value: 'pay', label: `Ya pagó ${money(t.balance)}`, kind: 'primary' },
       ],
       onAction(value, form) {
         const amount = C.parseMoney(form.elements.amount.value);
@@ -988,7 +1027,9 @@
 
     if (ot.exceedsGrace) {
       openModal({
-        title: `${esc(r.carName)} se pasó del tiempo`,
+        title: esc(r.carName),
+        subtitle: 'Se pasó del tiempo',
+        avatar: carColorOf(r),
         body: `<p>Lleva <strong>${ot.overMinutes} min</strong> de tiempo extra (tolerancia ${s.graceMinutes} min).</p>
           <div class="total-box"><span>Cobro sugerido</span><strong>${money(ot.amount)}</strong><small>${ot.blocks} bloque(s) de ${s.blockMinutes} min · ${C.kidsLabel(r.kids)}</small></div>`,
         actions: [
@@ -1004,12 +1045,14 @@
     }
     const remaining = C.endAt(r) - now;
     openModal({
-      title: `Terminar ${esc(r.carName)}`,
+      title: esc(r.carName),
+      subtitle: 'Terminar alquiler',
+      avatar: carColorOf(r),
       body: `<p>${remaining > 0 ? `Aún quedan <strong>${C.formatClock(remaining)}</strong> de tiempo.` : 'El tiempo terminó.'}</p>
         <div class="total-box"><span>Total del alquiler</span><strong>${money(t.charged)}</strong><small>${t.balance > 0 ? `Pendiente por cobrar ${money(t.balance)}` : 'Pagado'}</small></div>`,
       actions: [
         { value: 'cancel', label: 'Volver' },
-        { value: 'finish', label: 'TERMINAR', kind: 'primary' },
+        { value: 'finish', label: 'Terminar', kind: 'primary' },
       ],
       onAction() {
         return done(0);
