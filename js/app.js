@@ -76,31 +76,9 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  function methodOptions(selected = 'Efectivo') {
-    return C.PAYMENT_METHODS.map((m) => `<option ${m === selected ? 'selected' : ''}>${esc(m)}</option>`).join('');
-  }
-
-  const LATER = '__later';
-
-  /** Botones grandes de "¿Cómo pagó?" (en vez de una lista desplegable). */
-  function payChips({ allowLater = true, legend = '¿Cómo pagó?' } = {}) {
-    const opts = C.PAYMENT_METHODS.map((m) => ({ v: m, l: m }));
-    if (allowLater) opts.push({ v: LATER, l: 'Paga después' });
-    return `<fieldset class="seg chips pay">
-      <legend>${legend}</legend>
-      ${opts
-        .map(
-          (o, i) =>
-            `<label class="${o.v === LATER ? 'later' : ''}"><input type="radio" name="pay" value="${esc(o.v)}" ${i === 0 ? 'checked' : ''}><span>${esc(o.l).replace('Transferencia', 'Transfe&shy;rencia')}</span></label>`
-        )
-        .join('')}
-    </fieldset>`;
-  }
-
-  function readPay(form) {
-    const v = form.querySelector('[name=pay]:checked').value;
-    return v === LATER ? { payNow: false, method: 'Efectivo' } : { payNow: true, method: v };
-  }
+  /** Todos los pagos son en efectivo y se cobran al momento. */
+  const CASH = 'Efectivo';
+  const PAID_NOW = { payNow: true, method: CASH };
 
   /** Olvida los avisos ya dados de un alquiler (al agregar tiempo o terminar). */
   function resetAlerts(id) {
@@ -355,7 +333,7 @@
     const strip = `<section class="kpis three">
       ${kpi('Carros en uso', busy.length)}
       ${kpi('Recibido hoy', money(rep.collected), 'good')}
-      ${kpi('Le deben hoy', money(rep.pendingFromPeriod), rep.pendingFromPeriod ? 'bad' : '')}
+      ${rep.pendingFromPeriod ? kpi('Le deben hoy', money(rep.pendingFromPeriod), 'bad') : kpi('Alquileres hoy', rep.rides)}
     </section>`;
     const backupNote = C.needsBackup(state)
       ? `<section class="notice warn-note"><p><strong>Guarde una copia de los datos.</strong> Hay alquileres de días anteriores sin copia de seguridad.</p><button class="btn warn big" data-action="backup">Descargar copia</button></section>`
@@ -374,7 +352,7 @@
           <h2>Cómo se usa</h2>
           <ol>
             <li>En un carro libre toque <b>1 niño</b> o <b>2 niños</b>.</li>
-            <li>Elija el tiempo y cómo pagó. Toque <b>Empezar</b>.</li>
+            <li>Elija el tiempo, cobre en efectivo y toque <b>Empezar</b>.</li>
             <li>Cuando suene la alarma, toque <b>Terminar</b>.</li>
           </ol>
           <p class="sub">El carro al que le queda menos tiempo siempre aparece de primero.</p>
@@ -413,10 +391,7 @@
   function busyCard(car, r) {
     const s = state.settings;
     const t = C.rentalTotals(r);
-    const pay =
-      t.balance > 0
-        ? `<span class="pay-pill owes">Debe ${money(t.balance)}</span>`
-        : `<span class="pay-pill paid">${ICONS.check}Pagó</span>`;
+    const pay = t.balance > 0 ? `<span class="pay-pill owes">Debe ${money(t.balance)}</span>` : '';
     return `<article class="car-card busy" data-rental="${r.id}" style="--car:${esc(car.color)}">
       <header class="card-head">
         ${carAvatar(car.color)}
@@ -598,8 +573,7 @@
         ${rep.collectedFromPrevious ? `<p class="sub">Incluye ${money(rep.collectedFromPrevious)} recaudados de deudas de días anteriores.</p>` : ''}
       </section>
       <section class="panel no-break">
-        <h2>Recaudo por medio de pago</h2>
-        ${simpleTable(['Medio', 'Valor'], methodRows, ['Total', money(rep.collected)])}
+        ${methodRows.length > 1 ? `<h2>Recaudo por medio de pago</h2>${simpleTable(['Medio', 'Valor'], methodRows, ['Total', money(rep.collected)])}` : ''}
         <h2>Por número de niños</h2>
         ${simpleTable(['Tipo', 'Viajes', 'Producido'], kidsRows)}
       </section>
@@ -804,12 +778,11 @@
       <label class="field" data-show="custom" hidden>Minutos (mínimo ${s.minMinutes}, de ${s.blockMinutes} en ${s.blockMinutes})
         <input type="number" name="minutesCustom" min="${s.minMinutes}" step="${s.blockMinutes}" value="${s.minMinutes}">
       </label>
-      ${payChips()}
       <details class="optional">
         <summary>${ICONS.plus}Anotar nombre del niño <small>(opcional)</small></summary>
         <label class="field">Nombre del niño o acudiente<input name="customer" maxlength="60" autocomplete="off"></label>
       </details>
-      <div class="total-row"><div><span>Total a cobrar</span><small data-role="detail"></small></div><strong data-role="total">—</strong></div>`;
+      <div class="total-row"><div><span>Cobrar en efectivo</span><small data-role="detail"></small></div><strong data-role="total">—</strong></div>`;
 
     const read = (form) => {
       const f = form.elements;
@@ -819,7 +792,7 @@
         kids: Number(form.querySelector('[name=kids]:checked').value),
         minutes,
         custom: opt === 'custom',
-        ...readPay(form),
+        ...PAID_NOW,
         customer: f.customer.value,
       };
     };
@@ -841,7 +814,7 @@
         try {
           C.validateMinutes(v.minutes, s);
           text = money(C.priceFor(v.kids, v.minutes, s));
-          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagó con ' + v.method : 'queda debiendo'}`;
+          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min`;
         } catch (err) {
           detail = err.message;
         }
@@ -945,11 +918,10 @@
           .map((b, i) => `<label><input type="radio" name="minutes" value="${b * s.blockMinutes}" ${i === 0 ? 'checked' : ''}><span>+${b * s.blockMinutes} min</span></label>`)
           .join('')}
       </fieldset>
-      ${payChips()}
-      <div class="total-box"><span>Valor adicional</span><strong data-role="total"></strong></div>`;
+      <div class="total-box"><span>Cobrar en efectivo</span><strong data-role="total"></strong></div>`;
     const read = (form) => ({
       minutes: Number(form.querySelector('[name=minutes]:checked').value),
-      ...readPay(form),
+      ...PAID_NOW,
     });
     openModal({
       title: esc(r.carName),
@@ -982,11 +954,7 @@
     if (t.balance <= 0) return;
     const body = `
       <div class="total-box"><span>Debe</span><strong>${money(t.balance)}</strong>${t.paid ? `<small>Ya pagó ${money(t.paid)} de ${money(t.charged)}</small>` : ''}</div>
-      ${payChips({ allowLater: false, legend: '¿Con qué pagó?' })}
-      <details class="optional">
-        <summary>Pagó solo una parte</summary>
-        <label class="field">Valor recibido<input name="amount" inputmode="numeric" value="${t.balance}"></label>
-      </details>`;
+`;
     openModal({
       title: esc(r.carName),
       subtitle: afterFinish ? 'Falta cobrar este alquiler' : 'Cobrar',
@@ -994,12 +962,12 @@
       body,
       actions: [
         { value: 'cancel', label: afterFinish ? 'Queda debiendo' : 'Cancelar' },
-        { value: 'pay', label: `Ya pagó ${money(t.balance)}`, kind: 'primary' },
+        { value: 'pay', label: `Recibí ${money(t.balance)}`, kind: 'primary' },
       ],
-      onAction(value, form) {
-        const amount = C.parseMoney(form.elements.amount.value);
+      onAction() {
+        const amount = t.balance;
         return attempt(() => {
-          C.addPayment(r, { amount, method: readPay(form).method, now: Date.now() });
+          C.addPayment(r, { amount, method: CASH, now: Date.now() });
           commit();
           toast(`Pago de ${money(amount)} registrado`);
         });
@@ -1018,7 +986,10 @@
     const t = C.rentalTotals(r);
     const done = (overtimeMinutes) =>
       attempt(() => {
+        const before = C.rentalTotals(r).charged;
         C.finishRental(r, { now: Date.now(), settings: s, overtimeMinutes });
+        const extra = C.rentalTotals(r).charged - before;
+        if (extra > 0) C.addPayment(r, { amount: extra, method: CASH, now: Date.now() });
         resetAlerts(r.id);
         commit();
         if (C.rentalTotals(r).balance > 0) setTimeout(() => openChargeModal(r, { afterFinish: true }), 0);
@@ -1031,7 +1002,7 @@
         subtitle: 'Se pasó del tiempo',
         avatar: carColorOf(r),
         body: `<p>Lleva <strong>${ot.overMinutes} min</strong> de tiempo extra (tolerancia ${s.graceMinutes} min).</p>
-          <div class="total-box"><span>Cobro sugerido</span><strong>${money(ot.amount)}</strong><small>${ot.blocks} bloque(s) de ${s.blockMinutes} min · ${C.kidsLabel(r.kids)}</small></div>`,
+          <div class="total-box"><span>Cobrar en efectivo</span><strong>${money(ot.amount)}</strong><small>${ot.blocks} bloque(s) de ${s.blockMinutes} min · ${C.kidsLabel(r.kids)}</small></div>`,
         actions: [
           { value: 'cancel', label: 'Volver' },
           { value: 'nocharge', label: 'Terminar sin cobrar extra' },
@@ -1128,7 +1099,6 @@
         <label class="field">Concepto<input name="concept" maxlength="80" required placeholder="Ej. carga de baterías, almuerzo, repuesto"></label>
         <label class="field">Categoría<select name="category">${C.EXPENSE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field">Valor<input name="amount" inputmode="numeric" required placeholder="0"></label>
-        <label class="field">Pagado con<select name="method">${methodOptions()}</select></label>
         <label class="field">Fecha<input type="date" name="day" value="${day}" max="${today()}"></label>`,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
@@ -1141,7 +1111,7 @@
             concept: f.concept.value,
             category: f.category.value,
             amount: C.parseMoney(f.amount.value),
-            method: f.method.value,
+            method: CASH,
             day: f.day.value || today(),
             now: Date.now(),
           });
