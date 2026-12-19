@@ -76,6 +76,20 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
+  const APP_VERSION = '6';
+
+  /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
+  async function updateApp() {
+    toast('Buscando actualización…');
+    try {
+      const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+      if (reg) await reg.update();
+    } catch (_) {
+      /* sin internet: se recarga igual */
+    }
+    setTimeout(() => location.reload(), 400);
+  }
+
   /** Todos los pagos son en efectivo y se cobran al momento. */
   const CASH = 'Efectivo';
   const PAID_NOW = { payNow: true, method: CASH };
@@ -714,6 +728,15 @@
         <span class="spacer"></span>
         <button class="btn danger" data-action="wipe">Borrar todos los datos</button>
       </div>
+    </section>
+
+    <section class="panel">
+      <h2>Actualizar la app</h2>
+      <p class="sub">La app se actualiza sola cuando hay internet. Si cree que no tiene lo último, toque el botón. Sus datos no se borran.</p>
+      <div class="toolbar wrap">
+        <button class="btn primary" data-action="update-app">Actualizar ahora</button>
+        <span class="sub">Versión ${APP_VERSION}</span>
+      </div>
     </section>`;
   }
 
@@ -1280,6 +1303,7 @@
         toast('Ajustes guardados');
       });
     },
+    'update-app': () => updateApp(),
     'test-sound': () => {
       unlockAudio();
       unlockSpeech();
@@ -1442,7 +1466,24 @@
   }, 1000);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker
+      .register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        // Buscar versión nueva cada vez que se vuelve a la app y cada 30 minutos.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+        setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+      })
+      .catch(() => {});
+    // Cuando llega una versión nueva, recargar (sin interrumpir una ventana abierta).
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      const dlg = $('#modal');
+      if (dlg.open) dlg.addEventListener('close', () => location.reload(), { once: true });
+      else location.reload();
+    });
   }
 
   render();

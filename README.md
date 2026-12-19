@@ -61,6 +61,8 @@ Elige un día o un rango (Hoy, Ayer, 7 días, Este mes):
 - **Libro diario** (partida doble) y **balance de comprobación**. Las sumas siempre cuadran.
 - **Imprimir** el reporte o exportar el libro diario a CSV.
 
+**Actualizar:** la app se actualiza sola al abrirla con internet. También puede ir a *Ajustes → Actualizar ahora*. Los datos no se borran.
+
 #### Cuentas contables usadas (PUC Colombia, como referencia)
 | Movimiento | Débito | Crédito |
 |---|---|---|

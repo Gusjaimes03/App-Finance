@@ -1,5 +1,5 @@
 /* Service worker: permite usar la app sin internet. Red primero, caché como respaldo. */
-const CACHE = 'carritos-kids-v5';
+const CACHE = 'carritos-kids-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -28,10 +28,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(req)
+    // no-cache: siempre pregunta al servidor si hay versión nueva (evita ver la app vieja).
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
       })
       .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
