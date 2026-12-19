@@ -19,9 +19,14 @@
     prices: { 1: 10000, 2: 15000 }, // precio por bloque según número de niños
     durationOptions: [10, 20, 30, 60],
     graceMinutes: 2, // minutos de tolerancia antes de cobrar tiempo extra
-    warnSeconds: 60, // aviso amarillo cuando falta este tiempo
+    warnSeconds: 120, // aviso "por terminar" cuando falta este tiempo
     sound: true,
+    voice: true, // anunciar en voz alta cuando falta poco y cuando se acaba
+    textSize: 'grande', // normal | grande | muy-grande
+    lastBackupAt: null,
   };
+
+  const TEXT_SIZES = { normal: 100, grande: 112.5, 'muy-grande': 125 };
 
   const PAYMENT_METHODS = ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia', 'Tarjeta'];
 
@@ -169,6 +174,10 @@
     if (!raw || typeof raw !== 'object') return base;
     const settings = Object.assign({}, base.settings, raw.settings || {});
     settings.prices = Object.assign({}, base.settings.prices, (raw.settings && raw.settings.prices) || {});
+    // Datos de la primera versión: el aviso por defecto era de 1 minuto; ahora es de 2.
+    if (raw.settings && !('textSize' in raw.settings) && raw.settings.warnSeconds === 60) {
+      settings.warnSeconds = base.settings.warnSeconds;
+    }
     if (!Array.isArray(settings.durationOptions) || !settings.durationOptions.length) {
       settings.durationOptions = base.settings.durationOptions.slice();
     }
@@ -220,6 +229,31 @@
     car.name = validateCarName(state, name, carId);
     for (const r of state.rentals) if (r.carId === carId && r.status === 'active') r.carName = car.name;
     return car;
+  }
+
+  /**
+   * Orden de la pista: primero los carros en uso, del que termina antes al que termina
+   * después (los que ya se pasaron quedan de primeros); luego los disponibles.
+   */
+  function trackOrder(state) {
+    const activeByCar = new Map(state.rentals.filter((r) => r.status === 'active').map((r) => [r.carId, r]));
+    const busy = [];
+    const free = [];
+    for (const car of state.cars) {
+      const rental = activeByCar.get(car.id);
+      if (rental) busy.push({ car, rental });
+      else if (car.active) free.push(car);
+    }
+    busy.sort((a, b) => endAt(a.rental) - endAt(b.rental) || a.rental.startAt - b.rental.startAt);
+    return { busy, free };
+  }
+
+  /** ¿Hay que recordar descargar el respaldo? (hay movimientos de días anteriores sin respaldar) */
+  function needsBackup(state, now = Date.now()) {
+    const last = Number(state.settings.lastBackupAt) || 0;
+    const todayKey = dayKey(now);
+    const lastActivity = (r) => Math.max(r.startAt, r.finishedAt || 0, ...r.payments.map((p) => p.at), r.writeOff ? r.writeOff.at : 0);
+    return state.rentals.some((r) => dayKey(r.startAt) < todayKey && lastActivity(r) > last);
   }
 
   // ---------- precios y tiempos ----------
@@ -700,6 +734,9 @@
     shortRef,
     CAR_COLORS,
     CAR_NAME_MAX,
+    TEXT_SIZES,
+    trackOrder,
+    needsBackup,
     defaultState,
     validateCarName,
     nextCarColor,

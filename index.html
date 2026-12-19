@@ -20,15 +20,24 @@
         <p id="clock" class="clock"></p>
       </div>
     </div>
-    <div class="topbar-total" id="headerTotals" aria-live="polite"></div>
+    <div class="topbar-right">
+      <div class="topbar-total" id="headerTotals" aria-live="polite"></div>
+      <button type="button" class="text-size-btn" data-action="text-size" aria-label="Cambiar tamaño de la letra" title="Tamaño de la letra">A<span>A</span></button>
+    </div>
   </header>
 
-  <nav class="tabs" aria-label="Secciones">
-    <button type="button" data-view="pista" aria-current="page">Pista</button>
-    <button type="button" data-view="registro">Registro</button>
-    <button type="button" data-view="contabilidad">Contabilidad</button>
-    <button type="button" data-view="ajustes">Ajustes</button>
-  </nav>
+  <div class="sticky-top">
+    <nav class="tabs" aria-label="Secciones">
+      <button type="button" data-view="pista" aria-current="page">Pista</button>
+      <button type="button" data-view="registro">Registro</button>
+      <button type="button" data-view="contabilidad">Cuentas</button>
+      <button type="button" data-view="ajustes">Ajustes</button>
+    </nav>
+    <div id="alertBar" class="alert-bar" role="alert" hidden>
+      <div class="alert-msg"><strong data-role="alert-title"></strong><span data-role="alert-text"></span></div>
+      <button type="button" class="btn" data-action="goto-alert" data-role="alert-go">VER</button>
+    </div>
+  </div>
 
   <main id="main" tabindex="-1"></main>
 

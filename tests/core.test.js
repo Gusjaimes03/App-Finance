@@ -204,3 +204,46 @@ test('renombrar carro: valida y actualiza solo los alquileres en pista', () => {
   assert.throws(() => C.renameCar(s, car.id, 'Ferrari rojo'), /Ya existe/);
   assert.throws(() => C.renameCar(s, car.id, ''), /nombre/);
 });
+
+test('pista: los carros en uso van primero, del que termina antes al que termina después', () => {
+  const s = fresh();
+  const [rayo, ferrari, jeep, bati] = s.cars;
+  const r1 = C.createRental({ car: rayo, kids: 1, minutes: 30, now: T0, settings: s.settings }); // termina 10:30
+  const r2 = C.createRental({ car: ferrari, kids: 1, minutes: 10, now: T0 + 5 * MIN, settings: s.settings }); // 10:15
+  const r3 = C.createRental({ car: jeep, kids: 2, minutes: 10, now: T0 - 15 * MIN, settings: s.settings }); // 09:55, ya se pasó
+  s.rentals.push(r1, r2, r3);
+  let order = C.trackOrder(s);
+  assert.deepEqual(order.busy.map((x) => x.car.name), ['Jeep rosado', 'Ferrari rojo', 'Rayo']);
+  assert.deepEqual(order.free.map((c) => c.name), ['Batimóvil']);
+  // si a Ferrari le agregan tiempo, baja en la lista
+  C.extendRental(r2, { minutes: 20, now: T0 + 6 * MIN, settings: s.settings }); // 10:35
+  order = C.trackOrder(s);
+  assert.deepEqual(order.busy.map((x) => x.car.name), ['Jeep rosado', 'Rayo', 'Ferrari rojo']);
+  // carros desactivados no aparecen como disponibles
+  bati.active = false;
+  assert.equal(C.trackOrder(s).free.length, 0);
+});
+
+test('recordatorio de respaldo cuando hay días anteriores sin respaldar', () => {
+  const s = fresh();
+  const tomorrow = T0 + 24 * 60 * MIN;
+  assert.equal(C.needsBackup(s, tomorrow), false); // sin datos
+  s.rentals.push(C.createRental({ car: s.cars[0], kids: 1, minutes: 10, now: T0, settings: s.settings }));
+  assert.equal(C.needsBackup(s, T0 + MIN), false); // solo hay datos de hoy
+  assert.equal(C.needsBackup(s, tomorrow), true);
+  s.settings.lastBackupAt = T0 + 8 * 60 * MIN; // respaldó al cierre de ese día
+  assert.equal(C.needsBackup(s, tomorrow), false);
+  C.addPayment(s.rentals[0], { amount: 10000, now: T0 + 9 * 60 * MIN }); // pago después del respaldo
+  assert.equal(C.needsBackup(s, tomorrow), true);
+});
+
+test('datos de la versión anterior: aviso de 1 min pasa a 2 min, salvo que se haya cambiado', () => {
+  const old = C.normalizeState({ settings: { warnSeconds: 60, sound: true }, cars: [], rentals: [] });
+  assert.equal(old.settings.warnSeconds, 120);
+  assert.equal(old.settings.textSize, 'grande');
+  assert.equal(old.settings.voice, true);
+  const custom = C.normalizeState({ settings: { warnSeconds: 180 }, cars: [], rentals: [] });
+  assert.equal(custom.settings.warnSeconds, 180);
+  const chosen = C.normalizeState({ settings: { warnSeconds: 60, textSize: 'normal' }, cars: [], rentals: [] });
+  assert.equal(chosen.settings.warnSeconds, 60); // ya lo eligió en la versión nueva
+});

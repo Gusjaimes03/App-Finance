@@ -19,6 +19,8 @@
     regDay: today(),
     silenced: new Set(),
     notified: new Set(),
+    warned: new Set(),
+    lastSpoken: new Map(),
     lastBeep: 0,
     saveFailed: false,
   };
@@ -78,6 +80,41 @@
     return C.PAYMENT_METHODS.map((m) => `<option ${m === selected ? 'selected' : ''}>${esc(m)}</option>`).join('');
   }
 
+  const LATER = '__later';
+
+  /** Botones grandes de "¿Cómo pagó?" (en vez de una lista desplegable). */
+  function payChips({ allowLater = true, legend = '¿Cómo pagó?' } = {}) {
+    const opts = C.PAYMENT_METHODS.map((m) => ({ v: m, l: m }));
+    if (allowLater) opts.push({ v: LATER, l: 'Paga después' });
+    return `<fieldset class="seg chips pay">
+      <legend>${legend}</legend>
+      ${opts
+        .map(
+          (o, i) =>
+            `<label class="${o.v === LATER ? 'later' : ''}"><input type="radio" name="pay" value="${esc(o.v)}" ${i === 0 ? 'checked' : ''}><span>${esc(o.l).replace('Transferencia', 'Transfe&shy;rencia')}</span></label>`
+        )
+        .join('')}
+    </fieldset>`;
+  }
+
+  function readPay(form) {
+    const v = form.querySelector('[name=pay]:checked').value;
+    return v === LATER ? { payNow: false, method: 'Efectivo' } : { payNow: true, method: v };
+  }
+
+  /** Olvida los avisos ya dados de un alquiler (al agregar tiempo o terminar). */
+  function resetAlerts(id) {
+    ui.silenced.delete(id);
+    ui.notified.delete(id);
+    ui.warned.delete(id);
+    ui.lastSpoken.delete(id);
+  }
+
+  function applyTextSize() {
+    const pct = C.TEXT_SIZES[state.settings.textSize] || 100;
+    document.documentElement.style.fontSize = `${pct}%`;
+  }
+
   function rangeLabel(from, to) {
     const fmt = (d) => {
       const [y, m, dd] = d.split('-').map(Number);
@@ -116,6 +153,44 @@
       o.start(t0 + d);
       o.stop(t0 + d + 0.2);
     });
+  }
+
+  // Anuncios en voz alta (útil cuando nadie está mirando la pantalla).
+  let voiceEs = null;
+  let speechUnlocked = false;
+  function pickVoice() {
+    const voices = window.speechSynthesis.getVoices();
+    voiceEs =
+      voices.find((v) => /^es[-_](CO|419|MX|US)/i.test(v.lang)) || voices.find((v) => /^es/i.test(v.lang)) || null;
+  }
+  if ('speechSynthesis' in window) {
+    pickVoice();
+    window.speechSynthesis.onvoiceschanged = pickVoice;
+  }
+
+  function speak(text, { force = false } = {}) {
+    if ((!state.settings.voice && !force) || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = voiceEs ? voiceEs.lang : 'es-CO';
+      if (voiceEs) u.voice = voiceEs;
+      u.rate = 0.9;
+      u.volume = 1;
+      window.speechSynthesis.speak(u);
+    } catch (_) {
+      /* sin voz disponible */
+    }
+  }
+
+  function unlockSpeech() {
+    // Algunos celulares solo permiten hablar después de que la persona toca la pantalla.
+    if (speechUnlocked || !('speechSynthesis' in window)) return;
+    speechUnlocked = true;
+    try {
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+    } catch (_) {
+      /* nada */
+    }
   }
 
   function askNotificationPermission() {
@@ -167,39 +242,70 @@
     const clock = new Date(now).toLocaleString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     $('#clock').textContent = clock.charAt(0).toUpperCase() + clock.slice(1);
 
-    let expiredCount = 0;
     let ring = false;
+    const expiredList = [];
+    const warnList = [];
     const active = activeRentals();
     for (const r of active) {
       const t = C.timeStatus(r, now, state.settings);
       const expired = t.state === 'expired';
       if (expired) {
-        expiredCount += 1;
+        expiredList.push({ r, t });
         if (!ui.silenced.has(r.id)) ring = true;
         if (!ui.notified.has(r.id)) {
           ui.notified.add(r.id);
+          ui.lastSpoken.set(r.id, now);
           notifyExpired(r);
+          speak(`Se acabó el tiempo de ${r.carName}`);
+        } else if (!ui.silenced.has(r.id) && now - (ui.lastSpoken.get(r.id) || 0) > 30000) {
+          ui.lastSpoken.set(r.id, now);
+          speak(`${r.carName}: se acabó el tiempo`);
+        }
+      } else if (t.state === 'warn') {
+        warnList.push({ r, t });
+        if (!ui.warned.has(r.id)) {
+          ui.warned.add(r.id);
+          const m = Math.max(1, Math.ceil(t.remainingMs / 60000));
+          speak(`A ${r.carName} le ${m === 1 ? 'falta un minuto' : `faltan ${m} minutos`}`);
         }
       }
       const card = document.querySelector(`[data-rental="${r.id}"]`);
       if (!card) continue;
       card.querySelector('[data-role=time]').textContent = C.formatClock(t.remainingMs);
-      card.querySelector('[data-role=label]').textContent = expired ? 'tiempo extra' : 'restante';
+      card.querySelector('[data-role=label]').textContent = expired ? '¡Se pasó del tiempo!' : t.state === 'warn' ? 'Ya casi termina' : 'Le quedan';
       card.querySelector('[data-role=bar]').style.width = `${Math.round(t.progress * 100)}%`;
       card.classList.toggle('warn', t.state === 'warn');
       card.classList.toggle('expired', expired);
       card.classList.toggle('silenced', ui.silenced.has(r.id));
     }
-    document.title = expiredCount ? `⏰ (${expiredCount}) ¡Tiempo cumplido! · ${BASE_TITLE}` : BASE_TITLE;
-    if (ring && state.settings.sound && now - ui.lastBeep > 6000) {
+    updateAlertBar(expiredList, warnList);
+    document.title = expiredList.length ? `⏰ (${expiredList.length}) ¡Se acabó el tiempo! · ${BASE_TITLE}` : BASE_TITLE;
+    if (ring && state.settings.sound && now - ui.lastBeep > 8000) {
       ui.lastBeep = now;
       beep();
     }
     syncWakeLock(active.length > 0);
   }
 
+  /** Barra fija arriba que avisa, en cualquier pantalla, qué carro se pasó o está por terminar. */
+  function updateAlertBar(expiredList, warnList) {
+    const bar = $('#alertBar');
+    const list = expiredList.length ? expiredList : warnList;
+    if (!list.length) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    bar.classList.toggle('expired', expiredList.length > 0);
+    const names = list.map(({ r, t }) => `${r.carName} (${C.formatClock(t.remainingMs)})`).join(' · ');
+    $('[data-role=alert-title]', bar).textContent = expiredList.length ? '⏰ SE ACABÓ EL TIEMPO' : '⌛ POR TERMINAR';
+    $('[data-role=alert-text]', bar).textContent = names;
+    $('[data-role=alert-go]', bar).hidden = ui.view === 'pista' && window.scrollY < 120;
+  }
+
   // ---------------------------------------------------------------- render
   function render() {
+    applyTextSize();
     $('#bizName').textContent = state.settings.businessName;
     $$('[data-view]').forEach((b) => {
       if (b.dataset.view === ui.view) b.setAttribute('aria-current', 'page');
@@ -222,59 +328,82 @@
 
   // ----- Pista
   function viewPista() {
-    const cars = state.cars.filter((c) => c.active);
-    const activeMap = new Map(activeRentals().map((r) => [r.carId, r]));
+    const s = state.settings;
+    const { busy, free } = C.trackOrder(state);
     const rep = C.report(state, today(), today());
-    const strip = `<section class="kpis">
-      ${kpi('En pista', activeMap.size)}
-      ${kpi('Disponibles', Math.max(0, cars.length - activeMap.size))}
-      ${kpi('Viajes hoy', rep.rides, '', C.kidsLabel(rep.kids))}
-      ${kpi('Recaudado hoy', money(rep.collected), 'good')}
-      ${kpi('Por cobrar hoy', money(rep.pendingFromPeriod), rep.pendingFromPeriod ? 'bad' : '')}
+    const strip = `<section class="kpis three">
+      ${kpi('Carros en uso', busy.length)}
+      ${kpi('Recibido hoy', money(rep.collected), 'good')}
+      ${kpi('Le deben hoy', money(rep.pendingFromPeriod), rep.pendingFromPeriod ? 'bad' : '')}
     </section>`;
-    if (!cars.length) {
-      return `${strip}<section class="panel welcome">
+    const backupNote = C.needsBackup(state)
+      ? `<section class="notice warn-note"><p><strong>Guarde una copia de los datos.</strong> Hay alquileres de días anteriores sin copia de seguridad.</p><button class="btn warn big" data-action="backup">Descargar copia</button></section>`
+      : '';
+    if (!state.cars.some((c) => c.active)) {
+      return `${backupNote}<section class="panel welcome">
         ${CAR_SVG}
-        <h2>Agrega tus carros</h2>
-        <p class="sub">Registra cada carro con su nombre (por ejemplo: Rayo McQueen, Ferrari rojo, Jeep rosado) para llevar el tiempo y lo producido por cada uno.</p>
+        <h2>Agregue sus carros</h2>
+        <p class="sub">Registre cada carro con su nombre (por ejemplo: Rayo McQueen, Ferrari rojo, Jeep rosado) para llevar el tiempo y lo producido por cada uno.</p>
         <button class="btn primary big" data-action="car-new">+ Agregar carro</button>
       </section>`;
     }
-    return `${strip}<section class="car-grid">${cars.map((c) => carCard(c, activeMap.get(c.id))).join('')}
-      <button class="car-card add-tile" data-action="car-new"><span aria-hidden="true">+</span>Agregar carro</button>
-    </section>`;
+    const help =
+      rep.rides === 0 && !busy.length
+        ? `<section class="notice help">
+          <h2>Cómo se usa</h2>
+          <ol>
+            <li>En un carro libre toque <b>1 NIÑO</b> o <b>2 NIÑOS</b>.</li>
+            <li>Elija el tiempo y cómo pagó. Toque <b>EMPEZAR</b>.</li>
+            <li>Cuando suene la alarma, toque <b>TERMINAR</b>.</li>
+          </ol>
+          <p class="sub">El carro al que le queda menos tiempo siempre aparece de primero.</p>
+        </section>`
+        : '';
+    const busyHtml = busy.length
+      ? `<h2 class="section-title">En uso <span class="count">${busy.length}</span><small>Arriba el que termina primero</small></h2>
+        <section class="car-grid">${busy.map(({ car, rental }) => busyCard(car, rental)).join('')}</section>`
+      : '';
+    const freeHtml = `<h2 class="section-title">Libres <span class="count">${free.length}</span><small>Precio por cada ${s.blockMinutes} minutos</small></h2>
+      <section class="car-grid">${free.map(freeCard).join('')}
+        <button class="car-card add-tile" data-action="car-new"><span aria-hidden="true">+</span>Agregar carro</button>
+      </section>`;
+    return `${backupNote}${strip}${help}${busyHtml}${freeHtml}`;
   }
 
-  function carCard(car, r) {
+  function freeCard(car) {
     const s = state.settings;
-    if (!r) {
-      return `<article class="car-card free" style="--car:${esc(car.color)}">
-        <header>${CAR_SVG}<h3>${esc(car.name)}</h3><span class="badge free">Disponible</span><button class="icon-btn edit" data-action="car-edit" data-id="${car.id}" aria-label="Editar ${esc(car.name)}" title="Cambiar nombre o color">✎</button></header>
-        <div class="free-prices">
-          <span>1 niño <b>${money(s.prices[1])}</b></span>
-          <span>2 niños <b>${money(s.prices[2])}</b></span>
-          <small>cada ${s.blockMinutes} min</small>
-        </div>
-        <button class="btn primary big" data-action="rent" data-car="${car.id}">Alquilar</button>
-      </article>`;
-    }
+    return `<article class="car-card free" style="--car:${esc(car.color)}">
+      <header>${CAR_SVG}<h3>${esc(car.name)}</h3><button class="icon-btn edit" data-action="car-edit" data-id="${car.id}" aria-label="Editar ${esc(car.name)}" title="Cambiar nombre o color">✎</button></header>
+      <p class="free-label">Libre</p>
+      <div class="quick-rent">
+        <button class="btn primary huge" data-action="rent" data-car="${car.id}" data-kids="1"><span>1 NIÑO</span><b>${money(s.prices[1])}</b></button>
+        <button class="btn primary huge alt" data-action="rent" data-car="${car.id}" data-kids="2"><span>2 NIÑOS</span><b>${money(s.prices[2])}</b></button>
+      </div>
+    </article>`;
+  }
+
+  function busyCard(car, r) {
+    const s = state.settings;
     const t = C.rentalTotals(r);
+    const pay =
+      t.balance > 0
+        ? `<p class="pay-line owes">DEBE ${money(t.balance)}</p>`
+        : `<p class="pay-line paid">✓ PAGÓ ${money(t.paid)}</p>`;
     return `<article class="car-card busy" data-rental="${r.id}" style="--car:${esc(car.color)}">
-      <header>${CAR_SVG}<h3>${esc(car.name)}</h3><span class="badge pay-${t.payStatus}">${C.PAY_STATUS_LABELS[t.payStatus]}</span></header>
-      <div class="timer"><span data-role="time" class="time">--:--</span><small data-role="label">restante</small></div>
+      <header>${CAR_SVG}<h3>${esc(car.name)}</h3><span class="kids-pill">${C.kidsLabel(r.kids)}</span></header>
+      <div class="timer">
+        <small data-role="label">Le quedan</small>
+        <span data-role="time" class="time">--:--</span>
+        <small class="ends">Termina a las <b>${C.formatTime(C.endAt(r))}</b> · ${r.minutes} min</small>
+      </div>
       <div class="bar" aria-hidden="true"><span data-role="bar"></span></div>
-      <dl class="meta">
-        <div><dt>Niños</dt><dd>${r.kids}</dd></div>
-        <div><dt>Inicio</dt><dd>${C.formatTime(r.startAt)}</dd></div>
-        <div><dt>Termina</dt><dd>${C.formatTime(C.endAt(r))}</dd></div>
-        <div><dt>Total</dt><dd>${money(t.charged)}</dd></div>
-      </dl>
+      ${pay}
       ${r.customer ? `<p class="customer">${esc(r.customer)}</p>` : ''}
       <div class="card-actions">
-        <button class="btn danger btn-silence" data-action="silence" data-id="${r.id}">Silenciar alarma</button>
-        <button class="btn" data-action="extend" data-id="${r.id}">+${s.blockMinutes} min</button>
-        ${t.balance > 0 ? `<button class="btn warn" data-action="charge" data-id="${r.id}">Cobrar ${money(t.balance)}</button>` : ''}
-        <button class="btn primary" data-action="finish" data-id="${r.id}">Finalizar</button>
+        <button class="btn danger big btn-silence" data-action="silence" data-id="${r.id}">🔕 Callar alarma</button>
+        ${t.balance > 0 ? `<button class="btn warn big span-2" data-action="charge" data-id="${r.id}">COBRAR ${money(t.balance)}</button>` : ''}
+        <button class="btn big" data-action="extend" data-id="${r.id}">+ ${s.blockMinutes} MIN</button>
+        <button class="btn primary big" data-action="finish" data-id="${r.id}">TERMINAR</button>
       </div>
     </article>`;
   }
@@ -556,11 +685,17 @@
         <label class="field">Tiempo mínimo (min)<input name="minMinutes" type="number" min="1" value="${s.minMinutes}"></label>
         <label class="field">Opciones de tiempo (min, separadas por coma)<input name="durationOptions" value="${s.durationOptions.join(', ')}"></label>
         <label class="field">Tolerancia antes de cobrar extra (min)<input name="graceMinutes" type="number" min="0" value="${s.graceMinutes}"></label>
-        <label class="field">Aviso amarillo (segundos antes)<input name="warnSeconds" type="number" min="0" value="${s.warnSeconds}"></label>
+        <label class="field">Avisar cuando falten (minutos)<input name="warnMinutes" type="number" min="0" step="0.5" value="${s.warnSeconds / 60}"></label>
+        <label class="field">Tamaño de la letra<select name="textSize">
+          <option value="normal" ${s.textSize === 'normal' ? 'selected' : ''}>Normal</option>
+          <option value="grande" ${s.textSize === 'grande' ? 'selected' : ''}>Grande</option>
+          <option value="muy-grande" ${s.textSize === 'muy-grande' ? 'selected' : ''}>Muy grande</option>
+        </select></label>
         <label class="check"><input type="checkbox" name="sound" ${s.sound ? 'checked' : ''}> Sonar alarma cuando se acaba el tiempo</label>
+        <label class="check"><input type="checkbox" name="voice" ${s.voice ? 'checked' : ''}> Avisar con voz ("Se acabó el tiempo de…")</label>
       </form>
       <div class="row-end">
-        <button class="btn" data-action="test-sound">Probar alarma</button>
+        <button class="btn" data-action="test-sound">Probar alarma y voz</button>
         <button class="btn primary" data-action="save-settings">Guardar ajustes</button>
       </div>
     </section>
@@ -617,30 +752,28 @@
   }
 
   // ----- Alquilar
-  function openRentModal(car) {
+  function openRentModal(car, kidsPreset = 1) {
     const s = state.settings;
     const opts = s.durationOptions.filter((m) => m >= s.minMinutes && m % s.blockMinutes === 0);
     const body = `
       <fieldset class="seg">
         <legend>¿Cuántos niños se montan?</legend>
-        <label><input type="radio" name="kids" value="1" checked><span>1 niño<b>${money(s.prices[1])}</b><small>cada ${s.blockMinutes} min</small></span></label>
-        <label><input type="radio" name="kids" value="2"><span>2 niños<b>${money(s.prices[2])}</b><small>cada ${s.blockMinutes} min</small></span></label>
+        <label><input type="radio" name="kids" value="1" ${kidsPreset === 1 ? 'checked' : ''}><span>1 niño<b>${money(s.prices[1])}</b><small>cada ${s.blockMinutes} min</small></span></label>
+        <label><input type="radio" name="kids" value="2" ${kidsPreset === 2 ? 'checked' : ''}><span>2 niños<b>${money(s.prices[2])}</b><small>cada ${s.blockMinutes} min</small></span></label>
       </fieldset>
       <fieldset class="seg chips">
-        <legend>Tiempo</legend>
+        <legend>¿Cuánto tiempo?</legend>
         ${opts.map((m, i) => `<label><input type="radio" name="minutesOpt" value="${m}" ${i === 0 ? 'checked' : ''}><span>${m} min</span></label>`).join('')}
         <label><input type="radio" name="minutesOpt" value="custom"><span>Otro</span></label>
       </fieldset>
       <label class="field" data-show="custom" hidden>Minutos (mínimo ${s.minMinutes}, de ${s.blockMinutes} en ${s.blockMinutes})
         <input type="number" name="minutesCustom" min="${s.minMinutes}" step="${s.blockMinutes}" value="${s.minMinutes}">
       </label>
-      <label class="field">Nombre del niño o acudiente (opcional)<input name="customer" maxlength="60" autocomplete="off"></label>
-      <fieldset class="seg">
-        <legend>Pago</legend>
-        <label><input type="radio" name="pay" value="now" checked><span>Pagó ahora</span></label>
-        <label><input type="radio" name="pay" value="later"><span>Paga al final</span></label>
-      </fieldset>
-      <label class="field" data-show="paynow">Medio de pago<select name="method">${methodOptions()}</select></label>
+      ${payChips()}
+      <details class="optional">
+        <summary>Anotar nombre del niño (opcional)</summary>
+        <label class="field">Nombre del niño o acudiente<input name="customer" maxlength="60" autocomplete="off"></label>
+      </details>
       <div class="total-box"><span>Total a cobrar</span><strong data-role="total">—</strong><small data-role="detail"></small></div>`;
 
     const read = (form) => {
@@ -651,8 +784,7 @@
         kids: Number(form.querySelector('[name=kids]:checked').value),
         minutes,
         custom: opt === 'custom',
-        payNow: form.querySelector('[name=pay]:checked').value === 'now',
-        method: f.method.value,
+        ...readPay(form),
         customer: f.customer.value,
       };
     };
@@ -662,34 +794,35 @@
       body,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
-        { value: 'start', label: 'Iniciar tiempo', kind: 'primary' },
+        { value: 'start', label: '▶ EMPEZAR', kind: 'primary' },
       ],
       onInput(form) {
         const v = read(form);
         form.querySelector('[data-show=custom]').hidden = !v.custom;
-        form.querySelector('[data-show=paynow]').hidden = !v.payNow;
         let text = '—';
         let detail = '';
         try {
           C.validateMinutes(v.minutes, s);
           text = money(C.priceFor(v.kids, v.minutes, s));
-          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagado en ' + v.method : 'pendiente de pago'}`;
+          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagó con ' + v.method : 'queda debiendo'}`;
         } catch (err) {
           detail = err.message;
         }
         form.querySelector('[data-role=total]').textContent = text;
         form.querySelector('[data-role=detail]').textContent = detail;
+        form.querySelector('button[value=start]').textContent = text === '—' ? '▶ EMPEZAR' : `▶ EMPEZAR · ${text}`;
       },
       onAction(value, form) {
         const v = read(form);
         unlockAudio();
+        unlockSpeech();
         askNotificationPermission();
         return attempt(() => {
           if (activeRentals().some((r) => r.carId === car.id)) throw new Error('Este carro ya está en pista');
           const r = C.createRental({ car, settings: s, ...v });
           state.rentals.push(r);
           commit();
-          toast(`${car.name} en pista por ${v.minutes} min`);
+          toast(`${car.name}: ${v.minutes} minutos. ¡Empezó el tiempo!`);
         });
       },
     });
@@ -776,36 +909,28 @@
           .map((b, i) => `<label><input type="radio" name="minutes" value="${b * s.blockMinutes}" ${i === 0 ? 'checked' : ''}><span>+${b * s.blockMinutes} min</span></label>`)
           .join('')}
       </fieldset>
-      <fieldset class="seg">
-        <legend>Pago</legend>
-        <label><input type="radio" name="pay" value="now" checked><span>Pagó ahora</span></label>
-        <label><input type="radio" name="pay" value="later"><span>Paga al final</span></label>
-      </fieldset>
-      <label class="field" data-show="paynow">Medio de pago<select name="method">${methodOptions()}</select></label>
+      ${payChips()}
       <div class="total-box"><span>Valor adicional</span><strong data-role="total"></strong></div>`;
     const read = (form) => ({
       minutes: Number(form.querySelector('[name=minutes]:checked').value),
-      payNow: form.querySelector('[name=pay]:checked').value === 'now',
-      method: form.elements.method.value,
+      ...readPay(form),
     });
     openModal({
-      title: 'Agregar tiempo',
+      title: `Más tiempo para ${esc(r.carName)}`,
       body,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
-        { value: 'ok', label: 'Agregar', kind: 'primary' },
+        { value: 'ok', label: 'AGREGAR TIEMPO', kind: 'primary' },
       ],
       onInput(form) {
         const v = read(form);
-        form.querySelector('[data-show=paynow]').hidden = !v.payNow;
         form.querySelector('[data-role=total]').textContent = money(C.priceFor(r.kids, v.minutes, s));
       },
       onAction(value, form) {
         const v = read(form);
         return attempt(() => {
           C.extendRental(r, { ...v, settings: s, now: Date.now() });
-          ui.silenced.delete(r.id);
-          ui.notified.delete(r.id);
+          resetAlerts(r.id);
           commit();
           toast(`+${v.minutes} min para ${r.carName}`);
         });
@@ -819,20 +944,23 @@
     if (t.balance <= 0) return;
     const body = `
       <p>${esc(r.carName)} · ${C.kidsLabel(r.kids)} · ${r.minutes} min${r.customer ? ' · ' + esc(r.customer) : ''}</p>
-      <div class="total-box"><span>Saldo pendiente</span><strong>${money(t.balance)}</strong>${t.paid ? `<small>Ya pagó ${money(t.paid)} de ${money(t.charged)}</small>` : ''}</div>
-      <label class="field">Valor recibido<input name="amount" inputmode="numeric" value="${t.balance}" required></label>
-      <label class="field">Medio de pago<select name="method">${methodOptions()}</select></label>`;
+      <div class="total-box"><span>Debe</span><strong>${money(t.balance)}</strong>${t.paid ? `<small>Ya pagó ${money(t.paid)} de ${money(t.charged)}</small>` : ''}</div>
+      ${payChips({ allowLater: false, legend: '¿Con qué pagó?' })}
+      <details class="optional">
+        <summary>Pagó solo una parte</summary>
+        <label class="field">Valor recibido<input name="amount" inputmode="numeric" value="${t.balance}"></label>
+      </details>`;
     openModal({
-      title: afterFinish ? 'Falta cobrar este alquiler' : 'Registrar pago',
+      title: afterFinish ? `Falta cobrar: ${esc(r.carName)}` : `Cobrar: ${esc(r.carName)}`,
       body,
       actions: [
-        { value: 'cancel', label: afterFinish ? 'Dejar pendiente' : 'Cancelar' },
-        { value: 'pay', label: 'Registrar pago', kind: 'primary' },
+        { value: 'cancel', label: afterFinish ? 'Queda debiendo' : 'Cancelar' },
+        { value: 'pay', label: `✓ YA PAGÓ ${money(t.balance)}`, kind: 'primary' },
       ],
       onAction(value, form) {
         const amount = C.parseMoney(form.elements.amount.value);
         return attempt(() => {
-          C.addPayment(r, { amount, method: form.elements.method.value, now: Date.now() });
+          C.addPayment(r, { amount, method: readPay(form).method, now: Date.now() });
           commit();
           toast(`Pago de ${money(amount)} registrado`);
         });
@@ -852,11 +980,10 @@
     const done = (overtimeMinutes) =>
       attempt(() => {
         C.finishRental(r, { now: Date.now(), settings: s, overtimeMinutes });
-        ui.silenced.delete(r.id);
-        ui.notified.delete(r.id);
+        resetAlerts(r.id);
         commit();
         if (C.rentalTotals(r).balance > 0) setTimeout(() => openChargeModal(r, { afterFinish: true }), 0);
-        else toast(`${r.carName} quedó disponible`);
+        else toast(`${r.carName} quedó libre`);
       });
 
     if (ot.exceedsGrace) {
@@ -866,8 +993,8 @@
           <div class="total-box"><span>Cobro sugerido</span><strong>${money(ot.amount)}</strong><small>${ot.blocks} bloque(s) de ${s.blockMinutes} min · ${C.kidsLabel(r.kids)}</small></div>`,
         actions: [
           { value: 'cancel', label: 'Volver' },
-          { value: 'nocharge', label: 'Finalizar sin cobrar extra' },
-          { value: 'charge', label: `Cobrar ${money(ot.amount)} y finalizar`, kind: 'primary' },
+          { value: 'nocharge', label: 'Terminar sin cobrar extra' },
+          { value: 'charge', label: `Cobrar ${money(ot.amount)} y terminar`, kind: 'primary' },
         ],
         onAction(value) {
           return done(value === 'charge' ? ot.overMinutes : 0);
@@ -877,12 +1004,12 @@
     }
     const remaining = C.endAt(r) - now;
     openModal({
-      title: `Finalizar ${esc(r.carName)}`,
+      title: `Terminar ${esc(r.carName)}`,
       body: `<p>${remaining > 0 ? `Aún quedan <strong>${C.formatClock(remaining)}</strong> de tiempo.` : 'El tiempo terminó.'}</p>
         <div class="total-box"><span>Total del alquiler</span><strong>${money(t.charged)}</strong><small>${t.balance > 0 ? `Pendiente por cobrar ${money(t.balance)}` : 'Pagado'}</small></div>`,
       actions: [
         { value: 'cancel', label: 'Volver' },
-        { value: 'finish', label: 'Finalizar', kind: 'primary' },
+        { value: 'finish', label: 'TERMINAR', kind: 'primary' },
       ],
       onAction() {
         return done(0);
@@ -1011,7 +1138,23 @@
     },
     rent: (d) => {
       const car = state.cars.find((c) => c.id === d.car);
-      if (car) openRentModal(car);
+      if (car) openRentModal(car, Number(d.kids) || 1);
+    },
+    'goto-alert': () => {
+      if (ui.view !== 'pista') {
+        ui.view = 'pista';
+        render();
+      }
+      const first = $('.car-card.expired, .car-card.warn');
+      if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    'text-size': () => {
+      const order = Object.keys(C.TEXT_SIZES);
+      const i = order.indexOf(state.settings.textSize);
+      state.settings.textSize = order[(i + 1) % order.length];
+      commit();
+      toast(`Letra: ${state.settings.textSize.replace('-', ' ')}`);
     },
     extend: (d) => {
       const r = findRental(d.id);
@@ -1115,8 +1258,10 @@
           minMinutes,
           durationOptions: uniqueOptions.length ? uniqueOptions : [minMinutes],
           graceMinutes: Math.max(0, Number(f.graceMinutes.value) || 0),
-          warnSeconds: Math.max(0, Number(f.warnSeconds.value) || 0),
+          warnSeconds: Math.round(Math.max(0, Number(String(f.warnMinutes.value).replace(',', '.')) || 0) * 60),
           sound: f.sound.checked,
+          voice: f.voice.checked,
+          textSize: f.textSize.value in C.TEXT_SIZES ? f.textSize.value : 'grande',
         });
         commit();
         toast('Ajustes guardados');
@@ -1124,12 +1269,17 @@
     },
     'test-sound': () => {
       unlockAudio();
+      unlockSpeech();
       setTimeout(beep, 50);
+      setTimeout(() => speak('Así se escucha el aviso. Se acabó el tiempo de Rayo McQueen', { force: true }), 900);
       if (navigator.vibrate) navigator.vibrate(200);
       askNotificationPermission();
     },
     backup: () => {
       download(`respaldo-carritos-${today()}.json`, S.exportBackup(state), 'application/json');
+      state.settings.lastBackupAt = Date.now();
+      commit();
+      toast('Copia descargada. Guárdela en un lugar seguro (por ejemplo, envíela por WhatsApp o correo).');
     },
     wipe: () => {
       if (!confirm('¿Borrar TODOS los datos (alquileres, gastos, cierres y carros)? Esta acción no se puede deshacer.')) return;
@@ -1241,7 +1391,16 @@
     e.preventDefault();
     if (submits[form.dataset.submit]) submits[form.dataset.submit](form);
   });
-  document.addEventListener('pointerdown', unlockAudio, { passive: true });
+  document.addEventListener(
+    'pointerdown',
+    () => {
+      unlockAudio();
+      unlockSpeech();
+    },
+    { passive: true }
+  );
+  // Pedir al navegador que no borre los datos de la app para liberar espacio.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       wakeLock = null;

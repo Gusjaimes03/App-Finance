@@ -19,18 +19,30 @@ La primera vez la app no tiene carros. En **Pista** toca **+ Agregar carro**, es
 - Los reportes muestran lo producido por cada carro con su nombre. Si cambias un nombre, el historial anterior conserva el nombre que tenía.
 
 ### 1. Pista (operación diaria)
-1. Toca **Alquilar** en un carro disponible.
-2. Elige **1 o 2 niños** y el **tiempo** (10, 20, 30 o 60 minutos, u *Otro*). El total se calcula solo.
-3. Escribe el nombre del niño o del acudiente si quieres (es opcional).
-4. Marca **Pagó ahora** (con el medio de pago) o **Paga al final**.
-5. Toca **Iniciar tiempo**.
+La pantalla está hecha para usarse fácil: letra grande, botones grandes y palabras sencillas.
 
-Mientras el carro está en pista puedes:
-- **+10 min**: agregar tiempo. Se cobra otro bloque, que se puede pagar ahora o al final.
-- **Cobrar**: registrar el pago si quedó pendiente.
-- **Finalizar**: deja el carro libre. Si el niño se pasó del tiempo más allá de la tolerancia (2 min por defecto), la app sugiere cobrar el tiempo extra. Si hay saldo pendiente, pide cobrarlo o dejarlo como deuda.
+**Orden automático:** arriba aparecen los carros **en uso**, del que termina primero al que termina de último. Los que ya se pasaron del tiempo quedan de primeros. Abajo aparecen los carros **libres**.
 
-> Mantén la app abierta en pantalla mientras haya carros en pista. La app intenta dejar la pantalla encendida. Toca la pantalla una vez para que el navegador permita el sonido de la alarma, y acepta el permiso de notificaciones.
+Para alquilar:
+1. En un carro libre toque **1 NIÑO** o **2 NIÑOS**.
+2. Elija el tiempo (10, 20, 30 o 60 min) y **cómo pagó**: Efectivo, Nequi, Daviplata, Transferencia, Tarjeta o **Paga después**.
+3. Toque **▶ EMPEZAR**. El botón muestra cuánto se cobra.
+
+El nombre del niño es opcional y está en "Anotar nombre del niño".
+
+En cada carro en uso se ve en grande el tiempo que le queda, a qué hora termina y si **PAGÓ** o **DEBE**. Botones:
+- **+ 10 MIN**: agrega tiempo. Se cobra otro bloque, que puede pagarse ahora o después.
+- **COBRAR**: aparece si el cliente debe.
+- **TERMINAR**: deja el carro libre. Si se pasó más de la tolerancia, la app sugiere cobrar el tiempo extra. Si queda debiendo, pide cobrar.
+
+**Avisos:**
+- Cuando a un carro le quedan **2 minutos**, la tarjeta se pone amarilla y una **voz** dice "A Rayo McQueen le faltan 2 minutos".
+- Cuando se acaba el tiempo, la tarjeta se pone roja y suena una **alarma**. La voz dice "Se acabó el tiempo de Rayo McQueen" y lo repite cada 30 segundos hasta que alguien toque **Callar alarma** o **Terminar**.
+- Arriba aparece una **barra roja** con el nombre del carro, aunque esté en otra pantalla. El botón **VER** lleva directo al carro.
+
+**Letra más grande:** toque el botón **AA** de arriba a la derecha. Cambia entre normal, grande y muy grande. También se cambia en *Ajustes*.
+
+> Mantenga la app abierta en pantalla mientras haya carros en uso, y suba el volumen. Toque la pantalla una vez al empezar para que el celular permita la alarma y la voz. En *Ajustes → Probar alarma y voz* puede escuchar cómo suena.
 
 ### 2. Registro
 - Lista de todos los alquileres del día, con hora, carro, niños, tiempo, cliente, total, pagado, saldo y estado.
@@ -66,7 +78,8 @@ Valida los códigos con tu contador si los vas a llevar a la contabilidad formal
 ### 4. Ajustes
 - Agregar carros por nombre, renombrarlos, cambiar el color, desactivarlos o eliminarlos.
 - Cambiar precios, minutos por bloque, tiempo mínimo, opciones de tiempo, tolerancia y alarma.
-- **Respaldo**: descarga un archivo `.json` con todos los datos y restáuralo en otro dispositivo. Hazlo seguido, porque si se borran los datos del navegador se pierde la información.
+- **Respaldo**: descarga un archivo `.json` con todos los datos y restáuralo en otro dispositivo. Hazlo seguido, porque si se borran los datos del navegador se pierde la información. Si hay alquileres de días anteriores sin copia, la pista muestra un aviso amarillo con el botón **Descargar copia**.
+- **Avisos**: cuántos minutos antes avisar (2 por defecto), alarma sonora y aviso con voz.
 
 ## Cómo abrirla
 
