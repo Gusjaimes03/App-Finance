@@ -76,7 +76,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '6';
+  const APP_VERSION = '7';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -92,7 +92,18 @@
 
   /** Todos los pagos son en efectivo y se cobran al momento. */
   const CASH = 'Efectivo';
-  const PAID_NOW = { payNow: true, method: CASH };
+
+  /** Dos botones grandes: pagó ahora (efectivo) o queda pendiente. */
+  function payChoice() {
+    return `<fieldset class="seg chips pay">
+      <legend>¿Ya pagó?</legend>
+      <label><input type="radio" name="pay" value="now" checked><span>${ICONS.check}Pagó</span></label>
+      <label class="later"><input type="radio" name="pay" value="later"><span>Pago pendiente</span></label>
+    </fieldset>`;
+  }
+  function readPay(form) {
+    return { payNow: form.querySelector('[name=pay]:checked').value === 'now', method: CASH };
+  }
 
   /** Olvida los avisos ya dados de un alquiler (al agregar tiempo o terminar). */
   function resetAlerts(id) {
@@ -405,7 +416,10 @@
   function busyCard(car, r) {
     const s = state.settings;
     const t = C.rentalTotals(r);
-    const pay = t.balance > 0 ? `<span class="pay-pill owes">Debe ${money(t.balance)}</span>` : '';
+    const pay =
+      t.balance > 0
+        ? `<span class="pay-pill owes">Debe ${money(t.balance)}</span>`
+        : `<span class="pay-pill paid">${ICONS.check}Pagó</span>`;
     return `<article class="car-card busy" data-rental="${r.id}" style="--car:${esc(car.color)}">
       <header class="card-head">
         ${carAvatar(car.color)}
@@ -801,11 +815,12 @@
       <label class="field" data-show="custom" hidden>Minutos (mínimo ${s.minMinutes}, de ${s.blockMinutes} en ${s.blockMinutes})
         <input type="number" name="minutesCustom" min="${s.minMinutes}" step="${s.blockMinutes}" value="${s.minMinutes}">
       </label>
+      ${payChoice()}
       <details class="optional">
         <summary>${ICONS.plus}Anotar nombre del niño <small>(opcional)</small></summary>
         <label class="field">Nombre del niño o acudiente<input name="customer" maxlength="60" autocomplete="off"></label>
       </details>
-      <div class="total-row"><div><span>Cobrar en efectivo</span><small data-role="detail"></small></div><strong data-role="total">—</strong></div>`;
+      <div class="total-row"><div><span>Total</span><small data-role="detail"></small></div><strong data-role="total">—</strong></div>`;
 
     const read = (form) => {
       const f = form.elements;
@@ -815,7 +830,7 @@
         kids: Number(form.querySelector('[name=kids]:checked').value),
         minutes,
         custom: opt === 'custom',
-        ...PAID_NOW,
+        ...readPay(form),
         customer: f.customer.value,
       };
     };
@@ -837,7 +852,7 @@
         try {
           C.validateMinutes(v.minutes, s);
           text = money(C.priceFor(v.kids, v.minutes, s));
-          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min`;
+          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagó en efectivo' : 'pago pendiente'}`;
         } catch (err) {
           detail = err.message;
         }
@@ -941,10 +956,11 @@
           .map((b, i) => `<label><input type="radio" name="minutes" value="${b * s.blockMinutes}" ${i === 0 ? 'checked' : ''}><span>+${b * s.blockMinutes} min</span></label>`)
           .join('')}
       </fieldset>
-      <div class="total-box"><span>Cobrar en efectivo</span><strong data-role="total"></strong></div>`;
+      ${payChoice()}
+      <div class="total-box"><span>Valor adicional</span><strong data-role="total"></strong></div>`;
     const read = (form) => ({
       minutes: Number(form.querySelector('[name=minutes]:checked').value),
-      ...PAID_NOW,
+      ...readPay(form),
     });
     openModal({
       title: esc(r.carName),
