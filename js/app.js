@@ -76,7 +76,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '8';
+  const APP_VERSION = '9';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -674,7 +674,7 @@
             <tr><td>Ingresos por alquiler</td><td class="num">${money(rep.produced)}</td></tr>
             <tr class="muted"><td>&nbsp;&nbsp;Alquileres</td><td class="num">${money(rep.byChargeType.base || 0)}</td></tr>
             <tr class="muted"><td>&nbsp;&nbsp;Tiempo adicional</td><td class="num">${money(rep.byChargeType.extension || 0)}</td></tr>
-            <tr class="muted"><td>&nbsp;&nbsp;Tiempo extra cobrado</td><td class="num">${money(rep.byChargeType.overtime || 0)}</td></tr>
+            ${rep.byChargeType.overtime ? `<tr class="muted"><td>&nbsp;&nbsp;Tiempo extra cobrado</td><td class="num">${money(rep.byChargeType.overtime)}</td></tr>` : ''}
             ${expenseLines.join('')}
             ${rep.writeOffs ? `<tr><td>(−) Clientes que no pagaron</td><td class="num">${money(-rep.writeOffs)}</td></tr>` : ''}
             ${rep.cashAdjust ? `<tr><td>(${rep.cashAdjust > 0 ? '+' : '−'}) ${rep.cashAdjust > 0 ? 'Sobrante' : 'Faltante'} de caja</td><td class="num">${money(rep.cashAdjust)}</td></tr>` : ''}
@@ -800,7 +800,6 @@
         <label class="field">Minutos por bloque<input name="blockMinutes" type="number" min="1" value="${s.blockMinutes}"></label>
         <label class="field">Tiempo mínimo (min)<input name="minMinutes" type="number" min="1" value="${s.minMinutes}"></label>
         <label class="field">Opciones de tiempo (min, separadas por coma)<input name="durationOptions" value="${s.durationOptions.join(', ')}"></label>
-        <label class="field">Tolerancia antes de cobrar extra (min)<input name="graceMinutes" type="number" min="0" value="${s.graceMinutes}"></label>
         <label class="field">Avisar cuando falten (minutos)<input name="warnMinutes" type="number" min="0" step="0.5" value="${s.warnSeconds / 60}"></label>
         <label class="field">Tamaño de la letra<select name="textSize">
           <option value="normal" ${s.textSize === 'normal' ? 'selected' : ''}>Normal</option>
@@ -1106,51 +1105,30 @@
   function finishFlow(r) {
     const s = state.settings;
     const now = Date.now();
-    const ot = C.overtimeInfo(r, now, s);
     const t = C.rentalTotals(r);
-    const done = (overtimeMinutes) =>
+    const done = () =>
       attempt(() => {
-        const before = C.rentalTotals(r).charged;
-        C.finishRental(r, { now: Date.now(), settings: s, overtimeMinutes });
-        const extra = C.rentalTotals(r).charged - before;
-        if (extra > 0) C.addPayment(r, { amount: extra, method: CASH, now: Date.now() });
+        // Sin cobro por tiempo extra: se termina con lo que ya se cobró.
+        C.finishRental(r, { now: Date.now(), settings: s, overtimeMinutes: 0 });
         resetAlerts(r.id);
         commit();
         if (C.rentalTotals(r).balance > 0) setTimeout(() => openChargeModal(r, { afterFinish: true }), 0);
         else toast(`${r.carName} quedó libre`);
       });
 
-    if (ot.exceedsGrace) {
-      openModal({
-        title: esc(r.carName),
-        subtitle: 'Se pasó del tiempo',
-        avatar: carColorOf(r),
-        body: `<p>Lleva <strong>${ot.overMinutes} min</strong> de tiempo extra (tolerancia ${s.graceMinutes} min).</p>
-          <div class="total-box"><span>Cobrar en efectivo</span><strong>${money(ot.amount)}</strong><small>${ot.blocks} bloque(s) de ${s.blockMinutes} min · ${C.kidsLabel(r.kids)}</small></div>`,
-        actions: [
-          { value: 'cancel', label: 'Volver' },
-          { value: 'nocharge', label: 'Terminar sin cobrar extra' },
-          { value: 'charge', label: `Cobrar ${money(ot.amount)} y terminar`, kind: 'primary' },
-        ],
-        onAction(value) {
-          return done(value === 'charge' ? ot.overMinutes : 0);
-        },
-      });
-      return;
-    }
     const remaining = C.endAt(r) - now;
     openModal({
       title: esc(r.carName),
       subtitle: 'Terminar alquiler',
       avatar: carColorOf(r),
-      body: `<p>${remaining > 0 ? `Aún quedan <strong>${C.formatClock(remaining)}</strong> de tiempo.` : 'El tiempo terminó.'}</p>
+      body: `<p>${remaining > 0 ? `Aún quedan <strong>${C.formatClock(remaining)}</strong> de tiempo.` : remaining < -60000 ? `Se pasó <strong>${Math.floor(-remaining / 60000)} min</strong> del tiempo (no se cobra extra).` : 'El tiempo terminó.'}</p>
         <div class="total-box"><span>Total del alquiler</span><strong>${money(t.charged)}</strong><small>${t.balance > 0 ? `Pendiente por cobrar ${money(t.balance)}` : 'Pagado'}</small></div>`,
       actions: [
         { value: 'cancel', label: 'Volver' },
         { value: 'finish', label: 'Terminar', kind: 'primary' },
       ],
       onAction() {
-        return done(0);
+        return done();
       },
     });
   }
@@ -1394,7 +1372,6 @@
           blockMinutes,
           minMinutes,
           durationOptions: uniqueOptions.length ? uniqueOptions : [minMinutes],
-          graceMinutes: Math.max(0, Number(f.graceMinutes.value) || 0),
           warnSeconds: Math.round(Math.max(0, Number(String(f.warnMinutes.value).replace(',', '.')) || 0) * 60),
           sound: f.sound.checked,
           voice: f.voice.checked,

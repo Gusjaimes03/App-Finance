@@ -33,7 +33,7 @@ El nombre del niño es opcional y está en "Anotar nombre del niño".
 En cada carro en uso se ve en grande el tiempo que le queda, a qué hora termina y si **PAGÓ** o **DEBE**. Botones:
 - **+ 10 MIN**: agrega tiempo. Se cobra otro bloque, ahora o pendiente.
 - **COBRAR**: aparece si el cliente debe.
-- **TERMINAR**: deja el carro libre. Si se pasó más de la tolerancia, la app sugiere cobrar el tiempo extra en efectivo.
+- **TERMINAR**: deja el carro libre. Si se pasó del tiempo **no se cobra extra**; solo se cobra el tiempo que se pagó (o se agregó con + 10 MIN).
 
 **Avisos:**
 - Cuando a un carro le quedan **2 minutos**, la tarjeta se pone amarilla y una **voz** dice "A Rayo McQueen le faltan 2 minutos".
@@ -52,7 +52,7 @@ En cada carro en uso se ve en grande el tiempo que le queda, a qué hora termina
 
 ### 3. Contabilidad
 Elige un día o un rango (Hoy, Ayer, 7 días, Este mes):
-- **Producido (ventas)**: todo lo que se cobró en alquileres, tiempo adicional y tiempo extra.
+- **Producido (ventas)**: todo lo que se cobró en alquileres y tiempo adicional.
 - **Recaudado**: el dinero que entró, separado en efectivo y digital, con el detalle por medio de pago.
 - **Por cobrar**: lo que quedó pendiente de ese periodo, y el total de la cartera.
 - **Gastos**: carga de baterías, mantenimiento, trabajadores, arriendo, transporte y otros.
