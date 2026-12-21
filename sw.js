@@ -1,5 +1,5 @@
 /* Service worker: permite usar la app sin internet. Red primero, caché como respaldo. */
-const CACHE = 'carritos-kids-v7';
+const CACHE = 'carritos-kids-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/icon-192.png',
 ];
 
 self.addEventListener('install', (event) => {

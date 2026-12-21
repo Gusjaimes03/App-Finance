@@ -76,7 +76,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '7';
+  const APP_VERSION = '8';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -217,26 +217,99 @@
     }
   }
 
-  function askNotificationPermission() {
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().catch(() => {});
+  // ----- Notificaciones del navegador
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  /** Estado de los avisos: 'on' | 'off' | 'blocked' | 'ios-home' (iPhone sin agregar a inicio) | 'unsupported'. */
+  function notifyStatus() {
+    if (!('Notification' in window)) return isIOS && !isStandalone() ? 'ios-home' : 'unsupported';
+    if (Notification.permission === 'granted') return 'on';
+    if (Notification.permission === 'denied') return 'blocked';
+    return 'off';
+  }
+
+  async function enableNotifications() {
+    const st = notifyStatus();
+    if (st === 'ios-home') return toast('Primero agregue la app a la pantalla de inicio (vea los pasos en Ajustes)', 'warn');
+    if (st === 'unsupported') return toast('Este navegador no permite notificaciones', 'warn');
+    if (st === 'blocked') return toast('Las notificaciones están bloqueadas. Actívelas en los ajustes del navegador', 'warn');
+    try {
+      const res = await Notification.requestPermission();
+      if (res === 'granted') {
+        toast('¡Notificaciones activadas!');
+        showNotification('🔔 Carritos Kids', 'Así le llegarán los avisos de tiempo.', 'prueba');
+      } else toast('No se activaron las notificaciones', 'warn');
+    } catch (_) {
+      toast('No se pudieron activar las notificaciones', 'warn');
     }
+    render();
+  }
+
+  const NOTIFY_DISMISS_KEY = 'carritos-kids.notify-dismissed';
+  function notifyDismissed() {
+    try {
+      return localStorage.getItem(NOTIFY_DISMISS_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function askNotificationPermission() {
+    // En iPhone solo se puede pedir con un toque directo en el botón; en otros, se pide al alquilar.
+    if (!isIOS && notifyStatus() === 'off') Notification.requestPermission().catch(() => {});
+  }
+
+  function showNotification(title, body, tag) {
+    if (notifyStatus() !== 'on') return;
+    const opts = { body, tag, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', requireInteraction: true, vibrate: [300, 150, 300] };
+    const fallback = () => {
+      try {
+        new Notification(title, opts);
+      } catch (_) {
+        /* algunos navegadores móviles solo permiten notificaciones desde el service worker */
+      }
+    };
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker
+        .getRegistration()
+        .then((reg) => (reg ? reg.showNotification(title, opts) : fallback()))
+        .catch(fallback);
+    } else fallback();
   }
 
   function notifyExpired(r) {
     if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const title = `⏰ ${r.carName}: se acabó el tiempo`;
-    const opts = { body: `${C.kidsLabel(r.kids)}${r.customer ? ' · ' + r.customer : ''}`, tag: r.id, renotify: true, icon: 'icons/icon.svg' };
-    try {
-      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, opts)).catch(() => {});
-      } else {
-        new Notification(title, opts);
-      }
-    } catch (_) {
-      /* algunos navegadores móviles solo permiten notificaciones desde el service worker */
-    }
+    showNotification(`⏰ ${r.carName}: se acabó el tiempo`, `${C.kidsLabel(r.kids)}${r.customer ? ' · ' + r.customer : ''}. Toque para ver.`, r.id);
+  }
+
+  function notifyWarn(r, minutes) {
+    showNotification(`${r.carName}: ${minutes === 1 ? 'falta 1 minuto' : `faltan ${minutes} minutos`}`, 'Ya casi termina el tiempo.', r.id);
+  }
+
+  function notifyPanel() {
+    const st = notifyStatus();
+    const body = {
+      on: `<p class="notice ok-note">✓ Las notificaciones están <b>activadas</b> en este celular.</p>
+        <div class="row-end"><button class="btn" data-action="test-notify">Probar notificación</button></div>`,
+      off: `<p class="sub">Le llega un aviso al celular cuando a un carro le falta poco y cuando se le acaba el tiempo.</p>
+        <div class="row-end"><button class="btn primary big" data-action="enable-notify">🔔 Activar notificaciones</button></div>`,
+      blocked: `<p class="notice warn-note">Las notificaciones están <b>bloqueadas</b>. Para activarlas: abra los ajustes del navegador o del celular, busque esta página (Carritos Kids) y permita las notificaciones.</p>`,
+      'ios-home': `<p class="notice warn-note">En iPhone las notificaciones <b>solo funcionan si la app está en la pantalla de inicio</b>.</p>
+        <ol class="steps">
+          <li>Abra esta página en <b>Safari</b>.</li>
+          <li>Toque el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li>
+          <li>Toque <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.</li>
+          <li>Abra la app desde el ícono nuevo y vuelva aquí a <b>Ajustes</b> para activar las notificaciones.</li>
+        </ol>
+        <p class="sub">Sus datos no se pasan solos al ícono nuevo: antes descargue un respaldo aquí y restáurelo allá.</p>`,
+      unsupported: `<p class="notice warn-note">Este navegador no permite notificaciones. Use Chrome (Android) o agregue la app a la pantalla de inicio (iPhone).</p>`,
+    }[st];
+    return `<section class="panel" id="notify-panel">
+      <h2>Notificaciones</h2>
+      ${body}
+      <p class="sub">Importante: deje la app abierta en pantalla mientras haya carros andando. Si el celular se bloquea o cambia de app, el navegador puede pausar los avisos.</p>
+    </section>`;
   }
 
   // Mantener la pantalla encendida mientras haya carros en pista.
@@ -291,6 +364,7 @@
           ui.warned.add(r.id);
           const m = Math.max(1, Math.ceil(t.remainingMs / 60000));
           speak(`A ${r.carName} le ${m === 1 ? 'falta un minuto' : `faltan ${m} minutos`}`);
+          notifyWarn(r, m);
         }
       }
       const card = document.querySelector(`[data-rental="${r.id}"]`);
@@ -363,6 +437,15 @@
     const backupNote = C.needsBackup(state)
       ? `<section class="notice warn-note"><p><strong>Guarde una copia de los datos.</strong> Hay alquileres de días anteriores sin copia de seguridad.</p><button class="btn warn big" data-action="backup">Descargar copia</button></section>`
       : '';
+    const nst = notifyStatus();
+    const notifyNote =
+      (nst === 'off' || nst === 'ios-home') && !notifyDismissed() && state.cars.some((c) => c.active)
+        ? `<section class="notice help"><p><strong>🔔 ¿Quiere que el celular le avise cuando se acabe el tiempo?</strong></p>
+            <div class="toolbar wrap">
+              ${nst === 'off' ? '<button class="btn primary big" data-action="enable-notify">Activar notificaciones</button>' : '<button class="btn primary big" data-action="notify-howto">Ver cómo activarlas</button>'}
+              <button class="btn big" data-action="notify-dismiss">Ahora no</button>
+            </div></section>`
+        : '';
     if (!state.cars.some((c) => c.active)) {
       return `${backupNote}<section class="panel welcome">
         ${CAR_SVG}
@@ -377,7 +460,7 @@
           <h2>Cómo se usa</h2>
           <ol>
             <li>En un carro libre toque <b>1 niño</b> o <b>2 niños</b>.</li>
-            <li>Elija el tiempo, cobre en efectivo y toque <b>Empezar</b>.</li>
+            <li>Elija el tiempo y si ya pagó. Toque <b>Empezar</b>.</li>
             <li>Cuando suene la alarma, toque <b>Terminar</b>.</li>
           </ol>
           <p class="sub">El carro al que le queda menos tiempo siempre aparece de primero.</p>
@@ -391,7 +474,7 @@
       <section class="car-grid">${free.map(freeCard).join('')}
         <button class="car-card add-tile" data-action="car-new">${ICONS.plus}Agregar carro</button>
       </section>`;
-    return `${backupNote}${strip}${help}${busyHtml}${freeHtml}`;
+    return `${backupNote}${notifyNote}${strip}${help}${busyHtml}${freeHtml}`;
   }
 
   function freeCard(car) {
@@ -732,6 +815,8 @@
         <button class="btn primary" data-action="save-settings">Guardar ajustes</button>
       </div>
     </section>
+
+    ${notifyPanel()}
 
     <section class="panel">
       <h2>Respaldo de datos</h2>
@@ -1320,6 +1405,23 @@
       });
     },
     'update-app': () => updateApp(),
+    'enable-notify': () => enableNotifications(),
+    'notify-dismiss': () => {
+      try {
+        localStorage.setItem(NOTIFY_DISMISS_KEY, '1');
+      } catch (_) {
+        /* sin almacenamiento: se vuelve a mostrar */
+      }
+      toast('Puede activarlas cuando quiera en Ajustes');
+      render();
+    },
+    'notify-howto': () => {
+      ui.view = 'ajustes';
+      render();
+      const el = $('#notify-panel');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    'test-notify': () => showNotification('🔔 Prueba', 'Así le llegan los avisos de tiempo.', 'prueba'),
     'test-sound': () => {
       unlockAudio();
       unlockSpeech();

@@ -62,6 +62,11 @@ Elige un día o un rango (Hoy, Ayer, 7 días, Este mes):
 - **Libro diario** (partida doble) y **balance de comprobación**. Las sumas siempre cuadran.
 - **Imprimir** el reporte o exportar el libro diario a CSV.
 
+**Notificaciones en el celular:** en *Ajustes → Notificaciones* toque **Activar notificaciones**. Llega un aviso cuando a un carro le falta poco y cuando se le acaba el tiempo.
+- **Android (Chrome):** funciona desde el navegador.
+- **iPhone:** solo funciona si la app está en la pantalla de inicio (Safari → Compartir → *Agregar a pantalla de inicio*), y se activa desde la app abierta con ese ícono. Los datos de Safari no pasan solos al ícono: descargue un respaldo y restáurelo allá.
+- Deje la app abierta en pantalla mientras haya carros andando: si el celular se bloquea, el navegador puede pausar los avisos.
+
 **Actualizar:** la app se actualiza sola al abrirla con internet. También puede ir a *Ajustes → Actualizar ahora*. Los datos no se borran.
 
 #### Cuentas contables usadas (PUC Colombia, como referencia)

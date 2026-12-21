@@ -583,6 +583,9 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 2
 .notice.help li { margin: 4px 0; }
 .notice.warn-note { background: var(--warn-bg); color: var(--warn); }
 .notice.warn-note .btn { max-width: 340px; }
+.notice.ok-note { background: var(--good-bg); color: var(--good); }
+.steps { margin: 8px 0 12px; padding-left: 1.5rem; font-size: 1.1rem; }
+.steps li { margin: 6px 0; }
 
 details.optional { border-radius: 14px; }
 details.optional summary { cursor: pointer; font-weight: 700; color: var(--primary); min-height: 2.75rem; display: flex; align-items: center; gap: 8px; list-style: none; }
