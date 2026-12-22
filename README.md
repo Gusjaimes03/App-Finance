@@ -67,6 +67,8 @@ Elige un día o un rango (Hoy, Ayer, 7 días, Este mes):
 - **iPhone:** solo funciona si la app está en la pantalla de inicio (Safari → Compartir → *Agregar a pantalla de inicio*), y se activa desde la app abierta con ese ícono. Los datos de Safari no pasan solos al ícono: descargue un respaldo y restáurelo allá.
 - Deje la app abierta en pantalla mientras haya carros andando: si el celular se bloquea, el navegador puede pausar los avisos.
 
+**Control remoto de los carros (opcional):** con un *puente* (ESP32 + radio de 433/315 MHz) la app enciende cada carro con la señal de su control al tocar **Empezar**, lo reactiva cada 10 minutos si el alquiler es más largo y lo apaga al tocar **Terminar**. Funciona por Bluetooth, sin internet, desde Chrome (Android) o Bluefy (iPhone). Guía para armarlo e instalarlo: [instalar-puente](instalar-puente/index.html). Detalles técnicos: [puente/README.md](puente/README.md).
+
 **Actualizar:** la app se actualiza sola al abrirla con internet. También puede ir a *Ajustes → Actualizar ahora*. Los datos no se borran.
 
 #### Cuentas contables usadas (PUC Colombia, como referencia)

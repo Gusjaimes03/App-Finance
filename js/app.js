@@ -23,6 +23,7 @@
     lastSpoken: new Map(),
     lastBeep: 0,
     saveFailed: false,
+    bridgeLearned: {}, // botón del control -> ya aprendido en el puente
   };
   const BASE_TITLE = document.title;
 
@@ -76,7 +77,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '9';
+  const APP_VERSION = '10';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -88,6 +89,195 @@
       /* sin internet: se recarga igual */
     }
     setTimeout(() => location.reload(), 400);
+  }
+
+  // ---------------------------------------------------------------- puente (control remoto)
+  const B = window.Bridge;
+  const bridgeOn = () => Boolean(state.settings.bridgeEnabled && B);
+  const bridgeReady = () => bridgeOn() && B.status === 'on';
+  const slotOf = (carId) => {
+    const c = state.cars.find((x) => x.id === carId);
+    return c && c.remoteSlot ? Number(c.remoteSlot) : 0;
+  };
+  const slotLabel = (n) => `Control ${n <= 4 ? 1 : 2} · botón ${((n - 1) % 4) + 1}`;
+  const carOfSlot = (n) => state.cars.find((c) => Number(c.remoteSlot) === n);
+
+  function bridgeSend(line, carName) {
+    if (!bridgeOn()) return;
+    if (B.status !== 'on') {
+      toast(`Puente desconectado: active ${carName} con el control`, 'warn');
+      return;
+    }
+    B.send(line).catch(() => toast(`No se pudo enviar la orden de ${carName} al puente`, 'warn'));
+  }
+
+  /** Le dice al puente cuánto tiempo debe andar el carro de este alquiler (0 si ya terminó). */
+  function bridgeRun(r) {
+    const b = slotOf(r.carId);
+    if (!bridgeOn() || !b) return;
+    const secs = r.status === 'active' ? Math.max(0, Math.round((C.endAt(r) - Date.now()) / 1000)) : 0;
+    bridgeSend(`SET ${b} ${secs}`, r.carName);
+  }
+
+  /** Al conectar: configurar el puente y ponerlo al día con los alquileres en pista. */
+  async function bridgeSync() {
+    const s = state.settings;
+    const cycle = Math.round(s.bridgeCycleMinutes * 60);
+    await B.send(`CFG ${cycle} ${Math.round(s.bridgeMarginSeconds)}`);
+    const st = await B.getStatus();
+    ui.bridgeLearned = Object.fromEntries(st.map((x) => [x.button, x.learned]));
+    const now = Date.now();
+    const byButton = new Map();
+    for (const r of activeRentals()) {
+      const b = slotOf(r.carId);
+      if (b) byButton.set(b, r);
+    }
+    for (const x of st) {
+      const r = byButton.get(x.button);
+      if (r) {
+        const secs = Math.max(0, Math.round((C.endAt(r) - now) / 1000));
+        if (!x.learned || secs === 0) continue;
+        if (x.remaining === 0) {
+          // El puente no conocía este alquiler (se reinició): retomarlo sin oprimir el botón.
+          const phase = Math.floor((now - r.startAt) / 1000) % cycle;
+          await B.send(`SYNC ${x.button} ${secs} ${phase}`);
+        } else if (Math.abs(x.remaining - secs) > 5) {
+          await B.send(`SET ${x.button} ${secs}`);
+        }
+      } else if (x.remaining > 0) {
+        await B.send(`SET ${x.button} 0`);
+      }
+    }
+    if (!$('#modal').open) render();
+  }
+
+  function onBridgeLine(line) {
+    let m = /^ERR (\d) (\S+)/.exec(line);
+    if (m) {
+      const car = carOfSlot(Number(m[1]));
+      const who = car ? car.name : `el botón ${m[1]}`;
+      if (m[2] === 'noaprendido') toast(`El puente no conoce el botón de ${who}. Apréndalo en Ajustes.`, 'warn');
+      else toast(`El puente no pudo con ${who} (${m[2]})`, 'warn');
+      return;
+    }
+    m = /^E (\d) (\S+)/.exec(line);
+    if (m) {
+      const car = carOfSlot(Number(m[1]));
+      if (!car) return;
+      if (m[2] === 'control-off') toast(`${car.name}: lo apagaron con el control`, 'warn');
+      else if (m[2] === 'control-on') toast(`${car.name}: lo encendieron con el control`);
+      else if (m[2] === 'encendido' && activeRentals().some((r) => r.carId === car.id && C.endAt(r) - Date.now() > 60000))
+        toast(`${car.name}: el puente lo volvió a encender`);
+    }
+  }
+
+  if (B) {
+    B.on((type, data) => {
+      if (type === 'status' && !$('#modal').open) render();
+      if (type === 'connected') {
+        toast('Puente conectado');
+        bridgeSync().catch(() => toast('No se pudo leer el estado del puente', 'warn'));
+      }
+      if (type === 'line') onBridgeLine(data);
+    });
+  }
+
+  async function bridgeConnect() {
+    if (!B || !B.supported()) {
+      toast(isIOS ? 'En iPhone abra la app en el navegador Bluefy' : 'Este navegador no tiene Bluetooth. Use Chrome.', 'warn');
+      return;
+    }
+    try {
+      await B.connect();
+    } catch (err) {
+      if (err && err.name === 'NotFoundError') return; // canceló la búsqueda
+      toast('No se pudo conectar con el puente. ¿Está prendido y cerca?', 'warn');
+    }
+  }
+
+  function bridgeBar() {
+    if (!bridgeOn()) return '';
+    if (B.status === 'on') return `<div class="bridge-bar on"><span class="dot"></span>Puente conectado</div>`;
+    if (B.status === 'connecting') return `<div class="bridge-bar"><span class="dot"></span>Conectando con el puente…</div>`;
+    if (!B.supported())
+      return `<section class="notice warn-note"><p><strong>Este navegador no tiene Bluetooth.</strong> Para que la app active los carros, ábrala en ${isIOS ? 'el navegador <b>Bluefy</b> (App Store)' : '<b>Chrome</b>'}.</p></section>`;
+    return `<section class="notice warn-note"><p><strong>Puente desconectado.</strong> Los carros no se activan solos: use el control.</p>
+      <button class="btn warn big" data-action="bridge-connect">Conectar puente</button></section>`;
+  }
+
+  function bridgePanel() {
+    const s = state.settings;
+    const intro = `<p class="sub">Con un <b>puente</b> (un aparatico con Bluetooth y radio) la app activa cada carro con la misma señal del control remoto al tocar <b>Empezar</b>, y lo apaga al tocar <b>Terminar</b>.
+      <a href="instalar-puente/" target="_blank" rel="noopener">Cómo armar e instalar el puente</a>.</p>`;
+    const toggle = `<label class="check"><input type="checkbox" data-change="bridge-enabled" ${s.bridgeEnabled ? 'checked' : ''}> Activar los carros desde la app (necesita el puente)</label>`;
+    if (!s.bridgeEnabled || !B) return `<section class="panel" id="bridge-panel"><h2>Control remoto de los carros</h2>${intro}${toggle}</section>`;
+
+    const ready = B.status === 'on';
+    const statusLine = ready
+      ? `<div class="bridge-bar on"><span class="dot"></span>Conectado a ${esc(B.deviceName || 'el puente')}</div>
+         <div class="row-end"><button class="btn small" data-action="bridge-disconnect">Desconectar</button></div>`
+      : B.supported()
+        ? `<div class="row-end"><button class="btn primary big" data-action="bridge-connect">${B.status === 'connecting' ? 'Conectando…' : 'Conectar puente'}</button></div>`
+        : `<p class="notice warn-note">Este navegador no tiene Bluetooth. ${isIOS ? 'En iPhone abra la app en el navegador <b>Bluefy</b> (gratis en la App Store). Ojo: los datos no pasan solos; use Descargar respaldo y Restaurar respaldo.' : 'Use <b>Chrome</b>.'}</p>`;
+
+    const options = (sel) =>
+      `<option value="">Sin botón</option>` +
+      [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}" ${Number(sel) === n ? 'selected' : ''}>${slotLabel(n)}</option>`).join('');
+    const rows = state.cars
+      .filter((c) => c.active)
+      .map((c) => {
+        const b = Number(c.remoteSlot) || 0;
+        const learned = b && ui.bridgeLearned[b];
+        const badge = !b ? '' : !ready ? '' : learned ? '<span class="badge pay-pagado">Aprendido</span>' : '<span class="badge pay-pendiente">Sin aprender</span>';
+        return `<li class="bridge-row">
+          <span class="car-avatar small" style="--car:${esc(c.color)}">${CAR_SVG}</span>
+          <strong>${esc(c.name)}</strong>
+          <select data-change="car-slot" data-id="${c.id}" aria-label="Botón del control de ${esc(c.name)}">${options(b)}</select>
+          ${badge}
+          ${b && ready ? `<button class="btn small" data-action="bridge-learn" data-car="${c.id}">Aprender</button><button class="btn small soft" data-action="bridge-press" data-car="${c.id}">Probar</button>` : ''}
+        </li>`;
+      })
+      .join('');
+
+    return `<section class="panel" id="bridge-panel">
+      <h2>Control remoto de los carros</h2>
+      ${intro}${toggle}
+      ${statusLine}
+      <h3>Botón de cada carro</h3>
+      <p class="sub">Elija qué botón del control enciende cada carro. Con el puente conectado, toque <b>Aprender</b> y oprima ese botón en el control, cerca del puente.</p>
+      <ul class="bridge-list">${rows || '<li class="muted">Agregue primero sus carros.</li>'}</ul>
+      <div class="settings-grid">
+        <label class="field">Cronómetro de cada carro (minutos)<input type="number" min="1" step="1" data-change="bridge-cycle" value="${s.bridgeCycleMinutes}"></label>
+        <label class="field">Espera antes de reactivar (segundos)<input type="number" min="0" step="1" data-change="bridge-margin" value="${s.bridgeMarginSeconds}"></label>
+      </div>
+      <p class="sub">Si alquilan más de ${s.bridgeCycleMinutes} minutos, el puente vuelve a encender el carro cuando su cronómetro termina (después de la espera).</p>
+    </section>`;
+  }
+
+  function openLearnModal(car) {
+    const b = Number(car.remoteSlot);
+    openModal({
+      title: esc(car.name),
+      subtitle: 'Aprender botón del control',
+      avatar: car.color,
+      body: `<p class="big-text">Oprima y suelte el <b>${slotLabel(b)}</b> cerca del puente.</p>
+        <p class="sub">Tiene 20 segundos. La luz del puente parpadea mientras espera.</p>
+        <div class="learn-wait"><span class="spinner"></span>Esperando la señal…</div>`,
+      actions: [{ value: 'cancel', label: 'Cerrar' }],
+    });
+    B.learn(b)
+      .then((ok) => {
+        if ($('#modal').open) $('#modal').close();
+        if (ok) {
+          ui.bridgeLearned[b] = true;
+          toast(`¡Listo! El puente aprendió el botón de ${car.name}`);
+        } else toast('No llegó ninguna señal. Acérquese al puente e intente otra vez.', 'warn');
+        render();
+      })
+      .catch(() => {
+        if ($('#modal').open) $('#modal').close();
+        toast('El puente no respondió', 'warn');
+      });
   }
 
   /** Todos los pagos son en efectivo y se cobran al momento. */
@@ -474,7 +664,7 @@
       <section class="car-grid">${free.map(freeCard).join('')}
         <button class="car-card add-tile" data-action="car-new">${ICONS.plus}Agregar carro</button>
       </section>`;
-    return `${backupNote}${notifyNote}${strip}${help}${busyHtml}${freeHtml}`;
+    return `${backupNote}${bridgeBar()}${notifyNote}${strip}${help}${busyHtml}${freeHtml}`;
   }
 
   function freeCard(car) {
@@ -516,6 +706,7 @@
       </div>
       <div class="bar" aria-hidden="true"><span data-role="bar"></span></div>
       ${r.customer ? `<p class="customer">${ICONS.user}${esc(r.customer)}</p>` : ''}
+      ${bridgeOn() && slotOf(car.id) ? `<button class="link-btn bridge-press" data-action="bridge-press" data-car="${car.id}">📡 Oprimir botón del carro</button>` : ''}
       <div class="card-actions">
         <button class="btn danger big btn-silence" data-action="silence" data-id="${r.id}">${ICONS.mute}Callar alarma</button>
         ${t.balance > 0 ? `<button class="btn warn big span-2" data-action="charge" data-id="${r.id}">Cobrar ${money(t.balance)}</button>` : ''}
@@ -817,6 +1008,8 @@
 
     ${notifyPanel()}
 
+    ${bridgePanel()}
+
     <section class="panel">
       <h2>Respaldo de datos</h2>
       <p class="sub">Los datos se guardan en este dispositivo. Descarga un respaldo con frecuencia (por ejemplo, al cerrar cada día).</p>
@@ -954,6 +1147,7 @@
           const r = C.createRental({ car, settings: s, ...v });
           state.rentals.push(r);
           commit();
+          bridgeRun(r);
           toast(`${car.name}: ${v.minutes} minutos. ¡Empezó el tiempo!`);
         });
       },
@@ -1065,6 +1259,7 @@
           C.extendRental(r, { ...v, settings: s, now: Date.now() });
           resetAlerts(r.id);
           commit();
+          bridgeRun(r);
           toast(`+${v.minutes} min para ${r.carName}`);
         });
       },
@@ -1112,6 +1307,7 @@
         C.finishRental(r, { now: Date.now(), settings: s, overtimeMinutes: 0 });
         resetAlerts(r.id);
         commit();
+        bridgeRun(r);
         if (C.rentalTotals(r).balance > 0) setTimeout(() => openChargeModal(r, { afterFinish: true }), 0);
         else toast(`${r.carName} quedó libre`);
       });
@@ -1181,9 +1377,11 @@
         }
         if (value === 'void') {
           if (!confirm('¿Anular este alquiler? Dejará de contar en ventas y pagos (úsalo para errores o devoluciones).')) return false;
+          const wasActive = r.status === 'active';
           return attempt(() => {
             C.cancelRental(r, Date.now());
             commit();
+            if (wasActive) bridgeRun(r);
             toast('Alquiler anulado', 'warn');
           });
         }
@@ -1382,6 +1580,27 @@
       });
     },
     'update-app': () => updateApp(),
+    'bridge-connect': () => bridgeConnect(),
+    'bridge-disconnect': () => {
+      B.disconnect();
+      render();
+    },
+    'bridge-learn': (d) => {
+      const car = state.cars.find((c) => c.id === d.car);
+      if (!car || !car.remoteSlot) return;
+      if (!bridgeReady()) return toast('Primero conecte el puente', 'warn');
+      openLearnModal(car);
+    },
+    'bridge-press': (d) => {
+      const car = state.cars.find((c) => c.id === d.car);
+      if (!car || !car.remoteSlot) return;
+      if (!bridgeReady()) return toast('Primero conecte el puente', 'warn');
+      if (!confirm(`¿Oprimir el botón de ${car.name}?\nSi está apagado se enciende; si está andando se apaga.`)) return;
+      B.send(`PRESS ${car.remoteSlot}`).then(
+        () => toast(`Botón de ${car.name} oprimido`),
+        () => toast('No se pudo enviar al puente', 'warn')
+      );
+    },
     'enable-notify': () => enableNotifications(),
     'notify-dismiss': () => {
       try {
@@ -1451,6 +1670,38 @@
       }
       commit();
       if (before !== car.name) toast(`"${before}" ahora se llama "${car.name}"`);
+    },
+    'bridge-enabled': (el) => {
+      state.settings = Object.assign({}, state.settings, { bridgeEnabled: el.checked });
+      commit();
+      if (!el.checked && B) B.disconnect();
+    },
+    'car-slot': (el) => {
+      const car = state.cars.find((c) => c.id === el.dataset.id);
+      if (!car) return;
+      const b = Number(el.value) || null;
+      if (b && activeRentals().some((r) => r.carId === car.id)) toast('Ojo: este carro está en pista; el cambio aplica desde el próximo alquiler', 'warn');
+      const other = b && state.cars.find((c) => c.id !== car.id && Number(c.remoteSlot) === b);
+      if (other) {
+        other.remoteSlot = null;
+        toast(`${slotLabel(b)} ya no es de ${other.name}`, 'warn');
+      }
+      car.remoteSlot = b;
+      commit();
+    },
+    'bridge-cycle': (el) => {
+      const v = Number(el.value);
+      if (!(v >= 1)) return toast('Escriba los minutos del cronómetro del carro', 'warn');
+      state.settings = Object.assign({}, state.settings, { bridgeCycleMinutes: v });
+      commit();
+      if (bridgeReady()) B.send(`CFG ${Math.round(v * 60)} ${Math.round(state.settings.bridgeMarginSeconds)}`).catch(() => {});
+    },
+    'bridge-margin': (el) => {
+      const v = Number(el.value);
+      if (!(v >= 0)) return;
+      state.settings = Object.assign({}, state.settings, { bridgeMarginSeconds: v });
+      commit();
+      if (bridgeReady()) B.send(`CFG ${Math.round(state.settings.bridgeCycleMinutes * 60)} ${Math.round(v)}`).catch(() => {});
     },
     'car-color': (el) => {
       const car = state.cars.find((c) => c.id === el.dataset.id);

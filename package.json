@@ -5,7 +5,8 @@
   "description": "Control de alquiler de carros para niños: cronómetro, pagos y contabilidad diaria.",
   "scripts": {
     "test": "TZ=America/Bogota node --test tests/*.test.js",
-    "start": "npx --yes serve -l 8080 ."
+    "start": "npx --yes serve -l 8080 .",
+    "test:puente": "g++ -std=c++17 -Wall -Wextra -o /tmp/bridge_logic_test tests/bridge_logic_test.cpp && /tmp/bridge_logic_test"
   },
   "license": "MIT"
 }

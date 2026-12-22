@@ -24,6 +24,10 @@
     voice: true, // anunciar en voz alta cuando falta poco y cuando se acaba
     textSize: 'grande', // normal | grande | muy-grande
     lastBackupAt: null,
+    // Puente que activa los carros con la señal del control remoto (ver puente/README.md)
+    bridgeEnabled: false,
+    bridgeCycleMinutes: 10, // cuánto dura el cronómetro propio de cada carro
+    bridgeMarginSeconds: 5, // espera después de que el carro se apaga solo antes de reactivarlo
   };
 
   const TEXT_SIZES = { normal: 100, grande: 112.5, 'muy-grande': 125 };

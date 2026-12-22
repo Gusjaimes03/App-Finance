@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instalar el puente</title>
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.1.1/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #f4f6fa; --surface: #fff; --surface-2: #eef1f6; --text: #111827; --muted: #4b5563;
+      --primary: #2563eb; --primary-soft: #e8efff; --warn: #b45309; --warn-bg: #fff4e5; --good: #15803d; --good-bg: #e7f6ec;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0f141b; --surface: #18202b; --surface-2: #222c39; --text: #f3f4f6; --muted: #aab4c2;
+        --primary: #6ea0ff; --primary-soft: #1d2c4a; --warn: #fbbf24; --warn-bg: #3a2c10; --good: #4ade80; --good-bg: #123222;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #0f141b; --surface: #18202b; --surface-2: #222c39; --text: #f3f4f6; --muted: #aab4c2;
+      --primary: #6ea0ff; --primary-soft: #1d2c4a; --warn: #fbbf24; --warn-bg: #3a2c10; --good: #4ade80; --good-bg: #123222;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+    h1 { font-size: 1.8rem; line-height: 1.2; margin: 8px 0 6px; }
+    h2 { font-size: 1.3rem; margin: 0 0 8px; }
+    .lead { color: var(--muted); margin: 0 0 20px; }
+    section { background: var(--surface); border-radius: 18px; padding: 18px; margin: 0 0 16px; box-shadow: 0 1px 3px rgb(0 0 0 / 6%); }
+    .step { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 800; margin-right: 8px; }
+    ul, ol { padding-left: 1.3rem; margin: 8px 0; }
+    li { margin: 4px 0; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--surface-2); }
+    th { color: var(--muted); font-size: .9rem; text-transform: uppercase; letter-spacing: .03em; }
+    code { background: var(--surface-2); padding: 2px 6px; border-radius: 6px; font-size: .95em; }
+    .note { background: var(--warn-bg); color: var(--warn); border-radius: 14px; padding: 12px 14px; margin: 10px 0 0; }
+    .ok { background: var(--good-bg); color: var(--good); border-radius: 14px; padding: 12px 14px; margin: 10px 0 0; }
+    .install { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+    esp-web-install-button button { font: inherit; font-weight: 800; font-size: 1.1rem; padding: 14px 22px; border: 0; border-radius: 14px; background: var(--primary); color: #fff; cursor: pointer; }
+    a { color: var(--primary); }
+    svg.wiring { width: 100%; height: auto; max-width: 640px; display: block; margin: 8px auto; }
+    svg.wiring text { fill: var(--text); font: 600 15px system-ui, sans-serif; }
+    svg.wiring .gnd { stroke: var(--text); }
+    svg.wiring .box { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1.5; }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="../">← Volver a la app</a></p>
+  <h1>Puente para activar los carros desde la app</h1>
+  <p class="lead">El puente es un aparatico que se queda en el sitio. Cuando usted toca <b>Empezar</b> en la app, el celular le avisa por Bluetooth y el puente manda la misma señal de radio del control remoto. No necesita internet ni wifi.</p>
+
+  <section>
+    <h2><span class="step">1</span>Qué comprar</h2>
+    <p>En una tienda de electrónica o en Mercado Libre:</p>
+    <ul>
+      <li><b>1 placa ESP32</b> (dice "ESP32 DevKit" o "ESP-WROOM-32"). Que traiga los pines ya soldados.</li>
+      <li><b>1 transmisor de radio</b> y <b>1 receptor de radio</b> de la <b>misma frecuencia que su control</b>: <b>433 MHz</b> (la más común) o <b>315 MHz</b>. Busque, por ejemplo, "módulo transmisor receptor 433 MHz". Si puede escoger, el receptor <b>RXB6</b> o <b>SRX882</b> funciona mejor.</li>
+      <li><b>Cables jumper hembra-hembra</b> (unos 10).</li>
+      <li><b>Cable USB</b> para la placa (micro USB o USB-C, según la placa) y un <b>cargador de celular</b> o una <b>batería portátil</b>.</li>
+      <li>Un pedazo de alambre de <b>17 cm</b> (433 MHz) o <b>23 cm</b> (315 MHz) para la antena del transmisor.</li>
+    </ul>
+    <p class="note">Antes de comprar el transmisor y el receptor, mire en el control (o por dentro, donde van las pilas) si dice <b>433</b> o <b>315</b>.</p>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>Conectar los cables</h2>
+    <p>Sin soldar: los cables jumper se meten en los pines. Hágalo con la placa <b>desconectada</b>.</p>
+    <svg class="wiring" viewBox="0 0 640 250" role="img" aria-label="Conexiones: transmisor a VIN, GND y GPIO 4; receptor a 3V3, GND y GPIO 27">
+      <rect class="box" x="230" y="20" width="180" height="210" rx="12"/>
+      <text x="320" y="48" text-anchor="middle">ESP32</text>
+      <text x="245" y="88">VIN (5V)</text><text x="245" y="118">GND</text><text x="245" y="148">GPIO 4 (D4)</text>
+      <text x="395" y="88" text-anchor="end">3V3</text><text x="395" y="118" text-anchor="end">GND</text><text x="395" y="178" text-anchor="end">GPIO 27 (D27)</text>
+      <rect class="box" x="20" y="60" width="150" height="110" rx="10"/>
+      <text x="95" y="52" text-anchor="middle">Transmisor</text>
+      <text x="40" y="88">VCC</text><text x="40" y="118">GND</text><text x="40" y="148">DATA</text>
+      <path d="M85 84 H240" stroke="#dc2626" stroke-width="3"/><path d="M85 114 H240" class="gnd" stroke-width="3"/><path d="M85 144 H240" stroke="#2563eb" stroke-width="3"/>
+      <rect class="box" x="470" y="60" width="150" height="130" rx="10"/>
+      <text x="545" y="52" text-anchor="middle">Receptor</text>
+      <text x="600" y="88" text-anchor="end">VCC</text><text x="600" y="118" text-anchor="end">GND</text><text x="600" y="178" text-anchor="end">DATA</text>
+      <path d="M400 84 H555" stroke="#f59e0b" stroke-width="3"/><path d="M400 114 H555" class="gnd" stroke-width="3"/><path d="M400 174 H555" stroke="#16a34a" stroke-width="3"/>
+    </svg>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Módulo</th><th>Pin del módulo</th><th>Pin del ESP32</th></tr></thead>
+      <tbody>
+        <tr><td>Transmisor</td><td>VCC</td><td><code>VIN</code> (5V)</td></tr>
+        <tr><td>Transmisor</td><td>GND</td><td><code>GND</code></td></tr>
+        <tr><td>Transmisor</td><td>DATA (o ATAD)</td><td><code>D4</code> (GPIO 4)</td></tr>
+        <tr><td>Receptor</td><td>VCC</td><td><code>3V3</code></td></tr>
+        <tr><td>Receptor</td><td>GND</td><td><code>GND</code></td></tr>
+        <tr><td>Receptor</td><td>DATA (cualquiera de los dos del medio)</td><td><code>D27</code> (GPIO 27)</td></tr>
+      </tbody>
+    </table></div>
+    <p>Suelde o enrolle el alambre de antena en el hueco <b>ANT</b> del transmisor (si lo tiene). Mejora mucho el alcance.</p>
+    <p class="note">El receptor va a <b>3V3</b>, no a VIN. Si su receptor dice "solo 5V" (como el XY-MK-5V), cámbielo por un RXB6 o SRX882.</p>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>Instalar el programa en el puente</h2>
+    <ol>
+      <li>Use un <b>computador</b> con <b>Chrome</b> o <b>Edge</b> (no sirve desde el celular).</li>
+      <li>Conecte la placa ESP32 al computador con el cable USB.</li>
+      <li>Toque el botón y elija el puerto que aparece (por ejemplo "USB Serial", "CP2102" o "CH340").</li>
+    </ol>
+    <div class="install">
+      <esp-web-install-button manifest="manifest.json">
+        <button slot="activate">Instalar el programa en el puente</button>
+        <span slot="unsupported"><span class="note" style="display:block">Este navegador no puede instalar. Abra esta página en Chrome o Edge en un computador.</span></span>
+        <span slot="not-allowed"><span class="note" style="display:block">Abra esta página desde la dirección segura (https).</span></span>
+      </esp-web-install-button>
+    </div>
+    <p>Si no aparece ningún puerto: pruebe otro cable USB (algunos solo cargan) o instale el controlador de su placa (busque "driver CP2102" o "driver CH340"). Si se queda en "Conectando", mantenga oprimido el botón <b>BOOT</b> de la placa mientras empieza.</p>
+    <p class="ok">Al terminar, la placa se llama <b>Carritos-Puente</b> por Bluetooth. Ya puede desconectarla del computador y conectarla a un cargador o una batería.</p>
+  </section>
+
+  <section>
+    <h2><span class="step">4</span>Configurar en la app</h2>
+    <ol>
+      <li>Abra la app en <b>Chrome</b> (Android) o en el navegador <b>Bluefy</b> (iPhone, gratis en la App Store). Safari no permite Bluetooth.</li>
+      <li>Vaya a <b>Ajustes → Control remoto de los carros</b> y marque <b>Activar los carros desde la app</b>.</li>
+      <li>Toque <b>Conectar puente</b> y elija <b>Carritos-Puente</b>.</li>
+      <li>En cada carro, elija su botón (por ejemplo <b>Control 1 · botón 2</b>).</li>
+      <li>Toque <b>Aprender</b> y oprima ese botón en el control, cerca del puente. Debe decir <b>Aprendido</b>.</li>
+      <li>Toque <b>Probar</b>: el carro debe encenderse. Tóquelo otra vez para apagarlo.</li>
+    </ol>
+    <p class="note">En iPhone, Bluefy guarda sus datos aparte de Safari. Antes de cambiarse: en Safari vaya a <b>Ajustes → Descargar respaldo</b>, y en Bluefy use <b>Restaurar respaldo</b>.</p>
+  </section>
+
+  <section>
+    <h2>Cómo funciona con el cronómetro de 10 minutos</h2>
+    <ul>
+      <li><b>Empezar</b>: el puente oprime el botón y el carro arranca sus 10 minutos.</li>
+      <li><b>20 o 30 minutos</b>: cuando el carro se apaga solo, el puente espera unos segundos y lo vuelve a encender. No necesita el celular para eso.</li>
+      <li><b>+ 10 min</b>: el puente lo mantiene andando más tiempo.</li>
+      <li><b>Terminar</b> antes de tiempo: el puente oprime el botón para apagarlo. Si el carro ya se había apagado solo, no lo toca.</li>
+      <li>Si alguien usa el <b>control físico</b>, el puente lo oye y lleva la cuenta.</li>
+      <li>Si algo se descuadra, en la tarjeta del carro está <b>📡 Oprimir botón del carro</b>, o use el control normal.</li>
+    </ul>
+    <p>Si el carro se apaga justo cuando el puente lo reactiva, aumente <b>Espera antes de reactivar</b> en Ajustes (por ejemplo, a 8 segundos). Mida con un cronómetro cuánto dura de verdad el tiempo del carro.</p>
+  </section>
+
+  <section>
+    <h2>Si algo no funciona</h2>
+    <ul>
+      <li><b>No aprende el botón</b>: acerque el control al puente (a menos de 1 metro) y revise los cables del receptor. Si sigue sin aprender, puede ser otra frecuencia (433 o 315) o un control de "código variable", que no se puede copiar.</li>
+      <li><b>Aprende pero el carro no responde</b>: ponga la antena de 17 cm y acerque el puente a los carros.</li>
+      <li><b>No aparece "Carritos-Puente"</b>: revise que la placa tenga corriente, active el Bluetooth del celular y, en Android, permita la ubicación.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>
