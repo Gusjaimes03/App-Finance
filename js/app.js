@@ -77,7 +77,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '10';
+  const APP_VERSION = '11';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -99,7 +99,7 @@
     const c = state.cars.find((x) => x.id === carId);
     return c && c.remoteSlot ? Number(c.remoteSlot) : 0;
   };
-  const slotLabel = (n) => `Control ${n <= 4 ? 1 : 2} · botón ${((n - 1) % 4) + 1}`;
+  const slotLabel = (n) => `Control ${n <= 4 ? 1 : 2} · botón ${'ABCD'[(n - 1) % 4]}`;
   const carOfSlot = (n) => state.cars.find((c) => Number(c.remoteSlot) === n);
 
   function bridgeSend(line, carName) {
