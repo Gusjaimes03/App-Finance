@@ -77,7 +77,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '12';
+  const APP_VERSION = '13';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -624,10 +624,13 @@
     const s = state.settings;
     const { busy, free } = C.trackOrder(state);
     const rep = C.report(state, today(), today());
-    const strip = `<section class="kpis three">
-      ${kpi('Carros en uso', busy.length)}
-      ${kpi('Recibido hoy', money(rep.collected), 'good')}
-      ${rep.pendingFromPeriod ? kpi('Le deben hoy', money(rep.pendingFromPeriod), 'bad') : kpi('Alquileres hoy', rep.rides)}
+    const cashToday = rep.cashCollected;
+    const nequiToday = rep.byMethod.Nequi || 0;
+    const strip = `<section class="kpis four" aria-label="Recibido hoy">
+      ${kpi('💵 Efectivo hoy', money(cashToday), 'good')}
+      ${kpi('📱 Nequi hoy', money(nequiToday), 'nequi')}
+      ${kpi('Total recibido', money(rep.collected), '', `${rep.rides} ${rep.rides === 1 ? 'alquiler' : 'alquileres'}`)}
+      ${rep.pendingFromPeriod ? kpi('Le deben hoy', money(rep.pendingFromPeriod), 'bad') : kpi('Carros en uso', busy.length)}
     </section>`;
     const backupNote = C.needsBackup(state)
       ? `<section class="notice warn-note"><p><strong>Guarde una copia de los datos.</strong> Hay alquileres de días anteriores sin copia de seguridad.</p><button class="btn warn big" data-action="backup">Descargar copia</button></section>`

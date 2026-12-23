@@ -1,5 +1,5 @@
 /* Service worker: permite usar la app sin internet. Red primero, caché como respaldo. */
-const CACHE = 'carritos-kids-v12';
+const CACHE = 'carritos-kids-v13';
 const ASSETS = [
   './',
   './index.html',
