@@ -414,7 +414,8 @@ dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 2
 .seg.chips { grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr)); }
 .seg.chips span { white-space: nowrap; }
 .seg.chips.pay { grid-template-columns: 1fr 1fr; }
-.seg.chips.pay span { gap: 6px; }
+.seg.chips.pay.cols-3 .later { grid-column: 1 / -1; }
+.seg.chips.pay span { gap: 6px; white-space: normal; line-height: 1.15; overflow-wrap: normal; hyphens: manual; }
 .seg.pay .later span { color: var(--bad); background: var(--bad-bg); }
 .seg.pay .later input:checked + span { background: var(--bad); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--bad) 30%, transparent); }
 .pay-pill.paid { background: var(--good-bg); color: var(--good); }

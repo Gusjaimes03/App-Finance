@@ -77,7 +77,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
-  const APP_VERSION = '11';
+  const APP_VERSION = '12';
 
   /** Busca la versión nueva de la app y recarga. Los datos quedan en el dispositivo. */
   async function updateApp() {
@@ -283,16 +283,21 @@
   /** Todos los pagos son en efectivo y se cobran al momento. */
   const CASH = 'Efectivo';
 
-  /** Dos botones grandes: pagó ahora (efectivo) o queda pendiente. */
-  function payChoice() {
-    return `<fieldset class="seg chips pay">
-      <legend>¿Ya pagó?</legend>
-      <label><input type="radio" name="pay" value="now" checked><span>${ICONS.check}Pagó</span></label>
-      <label class="later"><input type="radio" name="pay" value="later"><span>Pago pendiente</span></label>
+  /** Medios de pago que se aceptan. */
+  const PAY_METHODS = [CASH, 'Nequi'];
+
+  /** Botones grandes: Efectivo, Nequi o Pago pendiente. */
+  function payChoice({ allowLater = true, legend = '¿Cómo pagó?' } = {}) {
+    const n = PAY_METHODS.length + (allowLater ? 1 : 0);
+    return `<fieldset class="seg chips pay cols-${n}">
+      <legend>${legend}</legend>
+      ${PAY_METHODS.map((m, i) => `<label><input type="radio" name="pay" value="${esc(m)}" ${i === 0 ? 'checked' : ''}><span>${esc(m)}</span></label>`).join('')}
+      ${allowLater ? '<label class="later"><input type="radio" name="pay" value="later"><span>Pago pendiente</span></label>' : ''}
     </fieldset>`;
   }
   function readPay(form) {
-    return { payNow: form.querySelector('[name=pay]:checked').value === 'now', method: CASH };
+    const v = form.querySelector('[name=pay]:checked').value;
+    return v === 'later' ? { payNow: false, method: CASH } : { payNow: true, method: v };
   }
 
   /** Olvida los avisos ya dados de un alquiler (al agregar tiempo o terminar). */
@@ -650,7 +655,7 @@
           <h2>Cómo se usa</h2>
           <ol>
             <li>En un carro libre toque <b>1 niño</b> o <b>2 niños</b>.</li>
-            <li>Elija el tiempo y si ya pagó. Toque <b>Empezar</b>.</li>
+            <li>Elija el tiempo y cómo pagó (Efectivo, Nequi o pendiente). Toque <b>Empezar</b>.</li>
             <li>Cuando suene la alarma, toque <b>Terminar</b>.</li>
           </ol>
           <p class="sub">El carro al que le queda menos tiempo siempre aparece de primero.</p>
@@ -1129,7 +1134,7 @@
         try {
           C.validateMinutes(v.minutes, s);
           text = money(C.priceFor(v.kids, v.minutes, s));
-          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagó en efectivo' : 'pago pendiente'}`;
+          detail = `${C.kidsLabel(v.kids)} · ${v.minutes} min · ${v.payNow ? 'pagó con ' + v.method : 'pago pendiente'}`;
         } catch (err) {
           detail = err.message;
         }
@@ -1272,7 +1277,7 @@
     if (t.balance <= 0) return;
     const body = `
       <div class="total-box"><span>Debe</span><strong>${money(t.balance)}</strong>${t.paid ? `<small>Ya pagó ${money(t.paid)} de ${money(t.charged)}</small>` : ''}</div>
-`;
+      ${payChoice({ allowLater: false })}`;
     openModal({
       title: esc(r.carName),
       subtitle: afterFinish ? 'Falta cobrar este alquiler' : 'Cobrar',
@@ -1282,12 +1287,13 @@
         { value: 'cancel', label: afterFinish ? 'Queda debiendo' : 'Cancelar' },
         { value: 'pay', label: `Recibí ${money(t.balance)}`, kind: 'primary' },
       ],
-      onAction() {
+      onAction(value, form) {
         const amount = t.balance;
+        const { method } = readPay(form);
         return attempt(() => {
-          C.addPayment(r, { amount, method: CASH, now: Date.now() });
+          C.addPayment(r, { amount, method, now: Date.now() });
           commit();
-          toast(`Pago de ${money(amount)} registrado`);
+          toast(`Pago de ${money(amount)} con ${method} registrado`);
         });
       },
       onClose() {
@@ -1399,6 +1405,7 @@
         <label class="field">Concepto<input name="concept" maxlength="80" required placeholder="Ej. carga de baterías, almuerzo, repuesto"></label>
         <label class="field">Categoría<select name="category">${C.EXPENSE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
         <label class="field">Valor<input name="amount" inputmode="numeric" required placeholder="0"></label>
+        <label class="field">Pagado con<select name="method">${PAY_METHODS.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
         <label class="field">Fecha<input type="date" name="day" value="${day}" max="${today()}"></label>`,
       actions: [
         { value: 'cancel', label: 'Cancelar' },
@@ -1411,7 +1418,7 @@
             concept: f.concept.value,
             category: f.category.value,
             amount: C.parseMoney(f.amount.value),
-            method: CASH,
+            method: f.method.value,
             day: f.day.value || today(),
             now: Date.now(),
           });

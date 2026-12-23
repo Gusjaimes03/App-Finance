@@ -5,7 +5,7 @@ Aplicación web para manejar un negocio de alquiler de carros para niños:
 - **Cronómetro automático por carro**: al alquilar, el tiempo empieza a correr. Faltando 1 minuto la tarjeta se pone amarilla. Cuando se acaba, se pone roja, suena una alarma, vibra y llega una notificación.
 - **Tiempo mínimo de 10 minutos**, cobrado en bloques de 10 minutos.
 - **Precios**: **$10.000** por bloque si se monta **1 niño** y **$15.000** si se montan **2 niños**. Se pueden cambiar en *Ajustes*.
-- **Pago en efectivo**: al alquilar se marca **Pagó** o **Pago pendiente**. Todo se cobra en efectivo; no hay que elegir medio de pago.
+- **Pagos en efectivo o Nequi**: al alquilar se marca **Efectivo**, **Nequi** o **Pago pendiente**.
 - **Contabilidad del día**: producido, recaudado, cuentas por cobrar, gastos, utilidad, cierre de caja, libro diario de partida doble y balance de comprobación.
 
 Funciona sin internet, guarda los datos en el mismo dispositivo y se puede instalar en el celular o la tablet como una app.
@@ -25,7 +25,7 @@ La pantalla está hecha para usarse fácil: letra grande, botones grandes y pala
 
 Para alquilar:
 1. En un carro libre toque **1 NIÑO** o **2 NIÑOS**.
-2. Elija el tiempo (10, 20, 30 o 60 min) y si **Pagó** o queda con **Pago pendiente**.
+2. Elija el tiempo (10, 20, 30 o 60 min) y cómo pagó: **Efectivo**, **Nequi** o **Pago pendiente**.
 3. Toque **EMPEZAR**. El botón muestra cuánto se cobra.
 
 El nombre del niño es opcional y está en "Anotar nombre del niño".
@@ -76,8 +76,9 @@ Elige un día o un rango (Hoy, Ayer, 7 días, Este mes):
 |---|---|---|
 | Alquiler / tiempo adicional / tiempo extra | 1305 Clientes | 4155 Ingresos por alquiler |
 | Pago en efectivo | 1105 Caja | 1305 Clientes |
+| Pago por Nequi | 1110 Bancos | 1305 Clientes |
 | Cliente no pagó | 5199 Cartera no cobrada | 1305 Clientes |
-| Gasto | 51xx según la categoría | 1105 Caja |
+| Gasto | 51xx según la categoría | 1105 Caja / 1110 Bancos (Nequi) |
 | Faltante de caja | 5395 Faltantes | 1105 Caja |
 | Sobrante de caja | 1105 Caja | 4295 Sobrantes |
 
